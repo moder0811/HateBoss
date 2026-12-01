@@ -20,12 +20,23 @@
       };
       this.bgImage.src = 'assets/bg_battlefield.jpg';
 
-      this.bossSprite = new Image();
-      this.bossSpriteLoaded = false;
-      this.bossSprite.onload = () => {
-        this.bossSpriteLoaded = true;
+      this.bossSprites = {};
+      const spriteMap = {
+        boss: 'assets/boss_mecha_body.png',
+        ceo: 'assets/boss_ceo_body.png',
+        hr: 'assets/boss_hr_body.png',
+        colleague: 'assets/boss_colleague_body.png',
+        girlfriend: 'assets/boss_girlfriend_body.png'
       };
-      this.bossSprite.src = 'assets/boss_mecha_body.png';
+      for (const [id, src] of Object.entries(spriteMap)) {
+        const img = new Image();
+        const entry = { img, loaded: false };
+        img.onload = () => {
+          entry.loaded = true;
+        };
+        img.src = src;
+        this.bossSprites[id] = entry;
+      }
 
       // 戰場飄浮火星與硝煙灰燼
       this.embers = Array.from({ length: 34 }, () => ({
@@ -285,14 +296,15 @@
         this._drawBossTransformationAura(ctx, boss, phase, t);
       }
 
-      if (this.bossSpriteLoaded) {
-        // 使用去背精細機甲職場魔王立繪＋動態呼吸縮放
+      const spriteEntry = this.bossSprites[boss.persona.id] || this.bossSprites.boss;
+      if (spriteEntry && spriteEntry.loaded) {
+        // 使用該頭目專屬去背高清立繪＋動態呼吸縮放（依原始比例渲染不變形）
         const breathe = 1 + Math.sin(t * 1.4) * 0.018;
-        const sprW = 205;
-        const sprH = 295;
+        const sprH = 290;
+        const sprW = sprH * (spriteEntry.img.width / spriteEntry.img.height);
         ctx.save();
         ctx.scale(breathe, 2 - breathe * 0.99);
-        ctx.drawImage(this.bossSprite, -sprW / 2, -60, sprW, sprH);
+        ctx.drawImage(spriteEntry.img, -sprW / 2, -56, sprW, sprH);
         ctx.restore();
       } else {
         // 備援向量關節骨架
