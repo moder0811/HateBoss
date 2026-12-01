@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>StressBuster FPS v2.0 — 社畜壓力爆破射擊</title>
+  <title>StressBuster FPS — 社畜壓力爆破射擊</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -30,7 +30,7 @@
     <div id="comboBadge" class="combo-badge hidden">2 COMBO!</div>
     <div id="attachmentBadges" class="attachment-badges"></div>
 
-    <!-- 極簡底部 HUD：左下狀態條 + 右下彈反/環狀輪盤觸發鈕 -->
+    <!-- 手遊雙指分離 HUD：左下狀態條 + 右下武器/彈反/連射開火鈕 -->
     <div class="bottom-hud">
       <div class="player-stats">
         <div class="stat-row">
@@ -44,7 +44,7 @@
         </div>
         <div class="stat-row">
           <div class="stat-label">
-            <span>⚡ SP (自動回能)</span>
+            <span>⚡ SP</span>
             <span id="playerSpText">100</span>
           </div>
           <div class="bar-track">
@@ -54,48 +54,48 @@
       </div>
 
       <div class="bottom-actions">
-        <button id="parryBtn" class="parry-btn" title="看準黃金圈彈反魔法 (Space / 右鍵)">⚔️ 彈反</button>
         <button id="wheelToggleBtn" class="wheel-pill-btn">🔫 <span>戰術手槍</span> <small>[Q]</small></button>
+        <button id="parryBtn" class="parry-btn" title="彈反魔法 (Space / 右鍵)">⚔️ 彈反</button>
+        <button id="fireBtn" class="fire-btn" title="按住連射 (滑鼠左鍵)">🔥 開火</button>
       </div>
     </div>
   </div>
 
-  <!-- 開局設定彈窗 -->
-  <div id="setupModal" class="modal">
-    <div class="modal-card">
-      <h1>🔥 StressBuster FPS v2.0</h1>
-      <p style="color:#94a3b8; font-size:12.5px; margin-top:-6px;">
-        照片 100% 僅留本機記憶體。支援 <b>GTA 時停環狀輪盤</b>、<b>勇者鬥惡龍元素魔法彈幕</b> 與 <b>隻狼式精準彈反</b>！
-      </p>
+  <!-- 精簡戰術開局首頁（手機零折行、實景底圖） -->
+  <div id="setupModal" class="modal title-backdrop">
+    <div class="modal-card setup-card">
+      <div class="title-header">
+        <span class="title-badge">OPERATION // STRESS BUSTER</span>
+        <h1>社畜壓力爆破射擊</h1>
+        <p class="title-sub">照片僅留本機｜滑動螢幕瞄準・按住開火連射・黃金圈彈反</p>
+      </div>
 
-      <div class="setup-grid">
+      <div class="setup-compact">
         <div class="face-preview-box">
-          <img id="facePreview" alt="目標頭像預覽" />
-          <span style="font-size:11px; color:#94a3b8;">目標頭像預覽</span>
-        </div>
-
-        <div>
-          <label class="field-label">1. 選擇討厭的目標身分（含三階段變身）：</label>
-          <div class="persona-group" style="flex-wrap:wrap;">
-            <button type="button" class="persona-btn active" data-persona="boss">👔 慣老闆</button>
-            <button type="button" class="persona-btn" data-persona="ceo">💰 小氣 CEO</button>
-            <button type="button" class="persona-btn" data-persona="hr">📛 扣薪 HR</button>
-            <button type="button" class="persona-btn" data-persona="colleague">🐍 小報告同事</button>
-            <button type="button" class="persona-btn" data-persona="girlfriend">💢 傲嬌女友</button>
-          </div>
-
-          <label class="field-label" for="enemyNameInput">2. 自訂目標稱呼：</label>
-          <input id="enemyNameInput" type="text" value="陳總 / 慣老闆" maxlength="20" />
-
-          <label class="field-label" for="photoUpload">3. 上傳目標大頭照（可選）：</label>
+          <img id="facePreview" alt="目標頭像" />
           <div class="upload-row">
-            <input id="photoUpload" type="file" accept="image/*" style="font-size:12px; color:#cbd5e1; max-width:210px;" />
+            <label for="photoUpload" class="upload-pill-btn">📷 上傳照片</label>
+            <input id="photoUpload" type="file" accept="image/*" hidden />
             <button id="clearPhotoBtn" type="button" class="secondary-btn">重設</button>
           </div>
         </div>
+
+        <div class="setup-fields">
+          <label class="field-label">選擇討厭的目標（三階變身）：</label>
+          <div class="persona-grid">
+            <button type="button" class="persona-btn active" data-persona="boss">👔 慣老闆</button>
+            <button type="button" class="persona-btn" data-persona="ceo">💰 小氣CEO</button>
+            <button type="button" class="persona-btn" data-persona="hr">📛 扣薪HR</button>
+            <button type="button" class="persona-btn" data-persona="colleague">🐍 小報告</button>
+            <button type="button" class="persona-btn" data-persona="girlfriend">💢 傲嬌女友</button>
+          </div>
+
+          <label class="field-label" for="enemyNameInput">目標稱呼：</label>
+          <input id="enemyNameInput" type="text" value="陳總 / 慣老闆" maxlength="20" />
+        </div>
       </div>
 
-      <button id="startBtn" class="primary-btn">🚀 拔槍開戰！(Start Mission)</button>
+      <button id="startBtn" class="primary-btn">🚀 拔槍開戰</button>
     </div>
   </div>
 
@@ -118,7 +118,7 @@
       <div id="resultStats" class="result-stats"></div>
       <div class="result-actions">
         <button id="restartBtn" class="primary-btn">🔄 再射一場</button>
-        <button id="backMenuBtn" class="secondary-btn" style="min-width:130px;">⚙️ 換照片/目標</button>
+        <button id="backMenuBtn" class="secondary-btn" style="min-width:120px;">⚙️ 換目標</button>
       </div>
     </div>
   </div>

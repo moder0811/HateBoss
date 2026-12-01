@@ -144,6 +144,23 @@
         this._triggerParry();
       }, { passive: false });
 
+      // 獨立連射開火鈕 (按住連續射出，手機手指不遮擋頭目)
+      const fireBtn = document.getElementById('fireBtn');
+      const startFire = (e) => {
+        e.preventDefault();
+        if (!this.running || this.wheelOpen) return;
+        this.state.mouseDown = true;
+        this._tryFire();
+      };
+      const stopFire = () => {
+        this.state.mouseDown = false;
+      };
+      fireBtn.addEventListener('mousedown', startFire);
+      fireBtn.addEventListener('touchstart', startFire, { passive: false });
+      fireBtn.addEventListener('mouseup', stopFire);
+      fireBtn.addEventListener('touchend', stopFire);
+      fireBtn.addEventListener('touchcancel', stopFire);
+
       this._buildRadialWheel();
 
       // 桌面滑鼠控制
@@ -169,30 +186,34 @@
         this.state.mouseDown = false;
       });
 
-      // 手機觸控瞄準與射擊
+      // 手遊雙指分離：畫布滑動採「相對觸控板瞄準」，手指放下方或側邊滑動即可移動準心，絕不遮擋頭目！
+      let lastTouchX = null;
+      let lastTouchY = null;
       this.canvas.addEventListener('touchstart', (e) => {
         if (!this.running || this.wheelOpen) return;
         e.preventDefault();
         this.state.isTouchDevice = true;
         const touch = e.touches[0];
-        const rect = this.canvas.getBoundingClientRect();
-        this.state.mouseX = touch.clientX - rect.left;
-        this.state.mouseY = touch.clientY - rect.top;
-        this.state.mouseDown = true;
-        this._tryFire();
+        lastTouchX = touch.clientX;
+        lastTouchY = touch.clientY;
       }, { passive: false });
 
       this.canvas.addEventListener('touchmove', (e) => {
-        if (!this.running || this.wheelOpen) return;
+        if (!this.running || this.wheelOpen || lastTouchX === null) return;
         e.preventDefault();
         const touch = e.touches[0];
-        const rect = this.canvas.getBoundingClientRect();
-        this.state.mouseX = touch.clientX - rect.left;
-        this.state.mouseY = touch.clientY - rect.top;
+        const dx = (touch.clientX - lastTouchX) * 1.45;
+        const dy = (touch.clientY - lastTouchY) * 1.45;
+        lastTouchX = touch.clientX;
+        lastTouchY = touch.clientY;
+
+        this.state.mouseX = Math.max(20, Math.min(this.canvas.width - 20, this.state.mouseX + dx));
+        this.state.mouseY = Math.max(20, Math.min(this.canvas.height - 20, this.state.mouseY + dy));
       }, { passive: false });
 
       this.canvas.addEventListener('touchend', () => {
-        this.state.mouseDown = false;
+        lastTouchX = null;
+        lastTouchY = null;
       });
 
       // 滾輪切槍
@@ -359,6 +380,8 @@
       const faceImg = this.customFaceImg || Game.createPresetFaceCanvas(this.selectedPersonaId);
 
       const s = this.state;
+      s.mouseX = this.canvas.width * 0.5;
+      s.mouseY = this.canvas.height * 0.42;
       s.playerHp = s.maxPlayerHp;
       s.playerSp = s.maxPlayerSp;
       s.dodgeOffset = 0;

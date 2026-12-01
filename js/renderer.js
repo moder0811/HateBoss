@@ -942,27 +942,47 @@
     }
 
     /**
-     * 繪製戰術雷射瞄準線（安裝光學瞄準器後升級為高能紅外線）
+     * 繪製高對比雙層發光戰術瞄準線（白芯＋翡翠綠/猩紅光暈，絕不與暖色背景融在一起）
      */
     _drawAimingLaser(ctx, w, h, state) {
       if (state.currentWeapon.id === 'melee') return;
       const hasOptic = state.attachments && state.attachments.optic;
       const muzzleX = w * 0.72 + (state.mouseX - w * 0.5) * 0.04;
       const muzzleY = h - 75 + state.weaponRecoil * 0.4;
+      const outerColor = hasOptic ? '#ff1e56' : '#22c55e';
 
       ctx.save();
-      ctx.strokeStyle = hasOptic ? 'rgba(239, 68, 68, 0.52)' : 'rgba(245, 158, 11, 0.28)';
-      ctx.lineWidth = hasOptic ? 2 : 1.4;
-      if (!hasOptic) ctx.setLineDash([8, 8]);
+      // 外層強光暈
+      ctx.strokeStyle = outerColor;
+      ctx.shadowColor = outerColor;
+      ctx.shadowBlur = hasOptic ? 14 : 10;
+      ctx.globalAlpha = hasOptic ? 0.9 : 0.75;
+      ctx.lineWidth = hasOptic ? 4 : 3;
       ctx.beginPath();
       ctx.moveTo(muzzleX, muzzleY);
       ctx.lineTo(state.mouseX, state.mouseY);
       ctx.stroke();
 
-      // 目標雷射紅點
-      ctx.fillStyle = hasOptic ? '#ef4444' : '#f59e0b';
+      // 內層純白高對比核心線
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = '#ffffff';
+      ctx.globalAlpha = 0.92;
+      ctx.lineWidth = hasOptic ? 1.8 : 1.2;
+      ctx.setLineDash(hasOptic ? [] : [10, 6]);
       ctx.beginPath();
-      ctx.arc(state.mouseX, state.mouseY, hasOptic ? 3.5 : 2, 0, Math.PI * 2);
+      ctx.moveTo(muzzleX, muzzleY);
+      ctx.lineTo(state.mouseX, state.mouseY);
+      ctx.stroke();
+
+      // 目標高亮度雷射落點
+      ctx.setLineDash([]);
+      ctx.fillStyle = outerColor;
+      ctx.beginPath();
+      ctx.arc(state.mouseX, state.mouseY, hasOptic ? 5 : 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(state.mouseX, state.mouseY, 2, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
