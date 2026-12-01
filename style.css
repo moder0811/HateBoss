@@ -341,9 +341,14 @@ body, html {
   background: #292524;
 }
 
+.setup-fields {
+  min-width: 0;
+  width: 100%;
+}
+
 .persona-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
   margin-bottom: 8px;
 }
@@ -356,6 +361,8 @@ body, html {
   font-size: 12px;
   font-weight: 800;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
 }
 
@@ -381,6 +388,9 @@ body, html {
   .setup-compact {
     grid-template-columns: 1fr;
     gap: 10px;
+  }
+  .persona-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .face-preview-box {
     flex-direction: row;
