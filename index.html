@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StressBuster FPS — 壓力爆破第一人稱紓壓射擊</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="stageContainer">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 頂部目標血條與操作按鈕 -->
+    <div class="top-hud">
+      <div class="boss-bar-wrap">
+        <div class="boss-bar-header">
+          <span id="bossNameHud">目標：慣老闆</span>
+          <span id="bossHpText">1800 / 1800</span>
+        </div>
+        <div class="bar-track">
+          <div id="bossHpFill" class="bar-fill boss-fill" style="width: 100%;"></div>
+        </div>
+      </div>
+      <div class="hud-actions">
+        <button id="wheelToggleBtn" class="hud-btn">🎯 武器輪盤 (Q / Tab)</button>
+        <button id="muteBtn" class="hud-btn">🔊 音效開</button>
+      </div>
+    </div>
+
+    <!-- 底部我方 HP/SP 與 GTA 武器熱鍵列 -->
+    <div class="bottom-hud">
+      <div class="player-stats">
+        <div class="stat-row">
+          <div class="stat-label">
+            <span>❤️ 我方血條 (HP)</span>
+            <span id="playerHpText">100 / 100</span>
+          </div>
+          <div class="bar-track">
+            <div id="playerHpFill" class="bar-fill hp-fill" style="width: 100%;"></div>
+          </div>
+        </div>
+        <div class="stat-row">
+          <div class="stat-label">
+            <span>⚡ 技能值 (隨時間自動恢復)</span>
+            <span id="playerSpText">100 / 100</span>
+          </div>
+          <div class="bar-track">
+            <div id="playerSpFill" class="bar-fill sp-fill" style="width: 100%;"></div>
+          </div>
+        </div>
+        <div class="controls-hint">
+          左鍵射擊 | 1~9 / 滾輪切槍 | A/D 閃避 | 空白鍵舉盾
+        </div>
+      </div>
+
+      <div class="weapon-center">
+        <div id="currentWeaponLabel" class="current-weapon-tag">🔫 戰術沙鷹手槍（手槍）</div>
+        <div id="weaponHotbar" class="weapon-hotbar"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 開局設定彈窗：上傳照片 + 選擇角色 -->
+  <div id="setupModal" class="modal">
+    <div class="modal-card">
+      <h1>🔥 StressBuster FPS — 壓力爆破射擊場</h1>
+      <p style="color:#94a3b8; font-size:13px; margin-top:-6px;">
+        照片 100% 僅在本機瀏覽器記憶體處理，絕不離機。挑選目標、切換 GTA 武器與未來兵器盡情釋放壓力！
+      </p>
+
+      <div class="setup-grid">
+        <div class="face-preview-box">
+          <img id="facePreview" alt="目標頭像預覽" />
+          <span style="font-size:12px; color:#94a3b8;">目標頭像預覽</span>
+        </div>
+
+        <div>
+          <label class="field-label">1. 選擇討厭的目標身分（決定反擊與烙人機制）：</label>
+          <div class="persona-group">
+            <button type="button" class="persona-btn active" data-persona="boss">👔 慣老闆<br><small>叫狗腿小弟</small></button>
+            <button type="button" class="persona-btn" data-persona="colleague">🐍 惡同事<br><small>甩鍋+小報告</small></button>
+            <button type="button" class="persona-btn" data-persona="girlfriend">💢 傲嬌女友<br><small>呼叫岳父親友</small></button>
+          </div>
+
+          <label class="field-label" for="enemyNameInput">2. 自訂目標稱呼：</label>
+          <input id="enemyNameInput" type="text" value="陳總 / 慣老闆" maxlength="20" />
+
+          <label class="field-label">3. 上傳目標大頭照（可選，未上傳則使用內建漫畫臉）：</label>
+          <div class="upload-row">
+            <input id="photoUpload" type="file" accept="image/*" style="font-size:12px; color:#cbd5e1;" />
+            <button id="clearPhotoBtn" type="button" class="secondary-btn">重設</button>
+          </div>
+        </div>
+      </div>
+
+      <button id="startBtn" class="primary-btn">🚀 拔槍開戰！(Start Mission)</button>
+    </div>
+  </div>
+
+  <!-- GTA 武器輪盤彈窗 -->
+  <div id="weaponWheelModal" class="modal hidden">
+    <div class="modal-card wheel-card">
+      <h2>🎯 GTA 風格軍火庫輪盤（按 Q / Tab 或點擊武器關閉）</h2>
+      <div id="wheelGrid" class="wheel-grid"></div>
+    </div>
+  </div>
+
+  <!-- 結算彈窗 -->
+  <div id="resultModal" class="modal hidden">
+    <div class="modal-card">
+      <h2 id="resultTitle">🎉 大獲全勝！</h2>
+      <div id="resultStats" class="result-stats"></div>
+      <div class="result-actions">
+        <button id="restartBtn" class="primary-btn">🔄 再射一場</button>
+        <button id="backMenuBtn" class="secondary-btn" style="min-width:140px;">⚙️ 更換照片/目標</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/audio.js"></script>
+  <script src="js/weapons.js"></script>
+  <script src="js/entities.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,193 @@
+/**
+ * @file weapons.js
+ * @description 壓力爆破 FPS — GTA 風格武器分類與數值定義表
+ * 📌 功能意圖：對齊 GTA 武器輪盤分類（近戰雙手、手槍、衝鋒槍、霰彈槍、突擊步槍、
+ *    投擲爆裂物、重型火箭筒、未來科技武器），統一管理射速、傷害、SP 消耗與後座力參數。
+ */
+(function (global) {
+  'use strict';
+
+  const Game = (global.Game = global.Game || {});
+
+  Game.WEAPONS = [
+    {
+      id: 'melee',
+      slot: 1,
+      category: '近戰 / 雙手',
+      name: '雙手連拳・藍白拖',
+      shortName: '雙手/拖鞋',
+      icon: '🥊',
+      damage: 42,
+      fireRateMs: 260,
+      auto: false,
+      spCost: 0,
+      spGainOnHit: 8,
+      pellets: 1,
+      spread: 0,
+      recoil: 26,
+      shake: 7,
+      rangeLimit: 0.65,
+      color: '#fbbf24',
+      desc: '零消耗！近身雙手狂扁與藍白拖重擊，命中額外回復技能值。'
+    },
+    {
+      id: 'pistol',
+      slot: 2,
+      category: '手槍',
+      name: '戰術沙鷹手槍',
+      shortName: '戰術手槍',
+      icon: '🔫',
+      damage: 38,
+      fireRateMs: 210,
+      auto: false,
+      spCost: 0,
+      spGainOnHit: 5,
+      pellets: 1,
+      spread: 4,
+      recoil: 18,
+      shake: 5,
+      color: '#e2e8f0',
+      desc: '精準點射爆頭倍率高，命中可快速累積技能值。'
+    },
+    {
+      id: 'smg',
+      slot: 3,
+      category: '衝鋒槍',
+      name: 'MP9 極速衝鋒槍',
+      shortName: '衝鋒槍',
+      icon: '💨',
+      damage: 18,
+      fireRateMs: 85,
+      auto: true,
+      spCost: 0,
+      spGainOnHit: 2.5,
+      pellets: 1,
+      spread: 18,
+      recoil: 8,
+      shake: 3,
+      color: '#93c5fd',
+      desc: '超高射速掃射，專門用來瞬間清空老闆派來的小弟與親友團。'
+    },
+    {
+      id: 'shotgun',
+      slot: 4,
+      category: '霰彈槍',
+      name: '破門鎮暴霰彈槍',
+      shortName: '霰彈槍',
+      icon: '💥',
+      damage: 24,
+      fireRateMs: 620,
+      auto: false,
+      spCost: 0,
+      spGainOnHit: 3,
+      pellets: 7,
+      spread: 42,
+      recoil: 42,
+      shake: 14,
+      color: '#fca5a5',
+      desc: '一次噴出 7 發鋼珠，強大擊退與螢幕震動，近距離轟爆超爽快。'
+    },
+    {
+      id: 'rifle',
+      slot: 5,
+      category: '突擊步槍',
+      name: 'M416 重型突擊步槍',
+      shortName: '突擊步槍',
+      icon: '🎯',
+      damage: 30,
+      fireRateMs: 120,
+      auto: true,
+      spCost: 0,
+      spGainOnHit: 3,
+      pellets: 1,
+      spread: 9,
+      recoil: 13,
+      shake: 5,
+      color: '#86efac',
+      desc: '全自動穩定輸出，中遠距離壓制敵方彈幕與本體的主力槍械。'
+    },
+    {
+      id: 'grenade',
+      slot: 6,
+      category: '投擲爆裂物',
+      name: 'MK2 高爆破片手榴彈',
+      shortName: '手榴彈',
+      icon: '💣',
+      damage: 175,
+      fireRateMs: 650,
+      auto: false,
+      spCost: 22,
+      spGainOnHit: 0,
+      pellets: 1,
+      spread: 0,
+      recoil: 24,
+      shake: 22,
+      aoeRadius: 190,
+      color: '#fb923c',
+      desc: '消耗 22 技能值！拋物線投擲，落地或直擊引爆大範圍衝擊波。'
+    },
+    {
+      id: 'rpg',
+      slot: 7,
+      category: '重武器',
+      name: 'RPG-7 毀滅火箭筒',
+      shortName: '火箭筒',
+      icon: '🚀',
+      damage: 280,
+      fireRateMs: 850,
+      auto: false,
+      spCost: 38,
+      spGainOnHit: 0,
+      pellets: 1,
+      spread: 0,
+      recoil: 52,
+      shake: 30,
+      aoeRadius: 240,
+      color: '#ef4444',
+      desc: '消耗 38 技能值！發射拖尾導引火箭，毀天滅地炸飛全場敵人。'
+    },
+    {
+      id: 'plasma',
+      slot: 8,
+      category: '未來武器',
+      name: 'X-99 電漿脈衝步槍',
+      shortName: '電漿槍',
+      icon: '⚡',
+      damage: 46,
+      fireRateMs: 135,
+      auto: true,
+      spCost: 7,
+      spGainOnHit: 0,
+      pellets: 1,
+      spread: 3,
+      recoil: 7,
+      shake: 4,
+      color: '#22d3ee',
+      desc: '未來科技！消耗 7 技能值/發，零重力高能電漿連發，暴擊率加成。'
+    },
+    {
+      id: 'railgun',
+      slot: 9,
+      category: '未來武器',
+      name: 'HYPER-V 軌道電磁砲',
+      shortName: '電磁砲',
+      icon: '☄️',
+      damage: 320,
+      fireRateMs: 900,
+      auto: false,
+      spCost: 35,
+      spGainOnHit: 0,
+      pellets: 1,
+      spread: 0,
+      recoil: 44,
+      shake: 24,
+      piercing: true,
+      color: '#a855f7',
+      desc: '未來科技！消耗 35 技能值，瞬間貫穿所有小弟與擋箭牌直擊本體！'
+    }
+  ];
+
+  Game.getWeaponBySlot = function (slot) {
+    return Game.WEAPONS.find((w) => w.slot === slot) || Game.WEAPONS[1];
+  };
+})(window);
