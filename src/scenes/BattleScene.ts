@@ -45,15 +45,19 @@ interface RedCircleWeakpoint {
   maxHp: number;
   radius: number;
   gfx: Phaser.GameObjects.Container;
+  outerArc: Phaser.GameObjects.Graphics;
+  timerArc: Phaser.GameObjects.Graphics;
 }
 
 interface MinionUnit {
   x: number;
   y: number;
+  baseY: number;
   vx: number;
   hp: number;
   maxHp: number;
   attackTimer: number;
+  castWindup: number;
   isDecoy: boolean;
   sprite: Phaser.GameObjects.Image;
   hpFill: Phaser.GameObjects.Rectangle;
@@ -1110,7 +1114,9 @@ export class BattleScene extends Phaser.Scene {
   private spawnHeavyPierce(ox: number, oy: number): void {
     const { width, height } = this.scale;
     const gfx = this.add.container(ox, oy).setDepth(19);
-    const slash = this.add.image(0, 0, 'vfx_heavy_slash').setDisplaySize(145, 76).setBlendMode(Phaser.BlendModes.ADD);
+    const slash = this.add.image(0, 0, 'vfx_heavy_slash').setDisplaySize(148, 78).setBlendMode(Phaser.BlendModes.ADD);
+    // 隨機左右斜劈角度，打破單一固定方向
+    slash.rotation = (Math.random() < 0.5 ? -1 : 1) * (0.28 + Math.random() * 0.48);
 
     const parryHint = this.add
       .text(0, -44, '⚔️ 急件破甲斬・可彈反!', {
@@ -1149,12 +1155,12 @@ export class BattleScene extends Phaser.Scene {
     const clampedX = Phaser.Math.Clamp(x, 120, this.scale.width - 120);
     const sprite = this.add.image(clampedX, y, this.boss.persona.bodyTexture).setScale(0.24).setAlpha(0.72).setTint(0xc084fc).setDepth(13);
     const hpFill = this.add.rectangle(clampedX - 25, y - 55, 50, 5, 0xa855f7).setOrigin(0, 0.5).setDepth(14);
-    this.minions.push({ x: clampedX, y, vx: 90, hp: 50, maxHp: 50, attackTimer: 99, isDecoy: true, sprite, hpFill });
-    this.showBanner('🐍 小報告同事放出【假分身】！別打錯人！', false, 2.0);
+    this.minions.push({ x: clampedX, y, baseY: y, vx: 90, hp: 50, maxHp: 50, attackTimer: 99, castWindup: 0, isDecoy: true, sprite, hpFill });
+    this.showBanner('小報告同事放出【假分身】！別打錯人！', false, 2.0);
   }
 
   private handlePhase2(): void {
-    this.showBanner('🔥 PHASE 2 覺醒！擊破紅圈打斷大招！', false, 2.5);
+    this.showBanner('PHASE 2 覺醒！擊破紅圈打斷大招！', false, 2.5);
     this.audio.playWarningBeep();
     const { width, height } = this.scale;
 
@@ -1163,10 +1169,28 @@ export class BattleScene extends Phaser.Scene {
       const rx = width / 2 + i * 165;
       const ry = height * 0.34 + (i === 0 ? -35 : 20);
       const gfx = this.add.container(rx, ry).setDepth(22);
-      const ring = this.add.circle(0, 0, 32).setStrokeStyle(4, 0xef4444, 0.95);
-      const core = this.add.circle(0, 0, 10, 0xfef08a, 0.9);
-      gfx.add([ring, core]);
-      this.redCircles.push({ x: rx, y: ry, hp: 90, maxHp: 90, radius: 36, gfx });
+
+      // 戰術鎖定多層弱點準星：旋轉分段外框 + 倒數環 + 危險核心
+      const outerArc = this.add.graphics();
+      outerArc.lineStyle(3.5, 0xef4444, 0.95);
+      for (let seg = 0; seg < 4; seg++) {
+        const startA = seg * (Math.PI / 2) + 0.18;
+        outerArc.beginPath();
+        outerArc.arc(0, 0, 36, startA, startA + 1.15);
+        outerArc.strokePath();
+      }
+      outerArc.lineStyle(2, 0xfef08a, 0.8);
+      outerArc.lineBetween(-44, 0, -28, 0);
+      outerArc.lineBetween(28, 0, 44, 0);
+      outerArc.lineBetween(0, -44, 0, -28);
+      outerArc.lineBetween(0, 28, 0, 44);
+
+      const timerArc = this.add.graphics();
+      const core = this.add.circle(0, 0, 11, 0xfef08a, 0.92);
+      const innerPulse = this.add.circle(0, 0, 20, 0xef4444, 0.25);
+
+      gfx.add([innerPulse, outerArc, timerArc, core]);
+      this.redCircles.push({ x: rx, y: ry, hp: 90, maxHp: 90, radius: 38, gfx, outerArc, timerArc });
     }
 
     for (const side of [-1, 1]) {
@@ -1174,7 +1198,7 @@ export class BattleScene extends Phaser.Scene {
       const my = height * 0.44;
       const sprite = this.add.image(mx, my, this.boss.persona.minionTexture).setScale(0.22).setDepth(14);
       const hpFill = this.add.rectangle(mx - 25, my - 46, 50, 5, 0xf97316).setOrigin(0, 0.5).setDepth(15);
-      this.minions.push({ x: mx, y: my, vx: side * -65, hp: 140, maxHp: 140, attackTimer: 3.2, isDecoy: false, sprite, hpFill });
+      this.minions.push({ x: mx, y: my, baseY: my, vx: side * -65, hp: 140, maxHp: 140, attackTimer: 3.2, castWindup: 0, isDecoy: false, sprite, hpFill });
     }
   }
 
@@ -1186,16 +1210,35 @@ export class BattleScene extends Phaser.Scene {
 
   private updateMinions(dt: number): void {
     const { width } = this.scale;
+    const t = this.battleElapsedSec;
     for (const m of this.minions) {
       m.x += m.vx * dt;
       if (m.x < 90 || m.x > width - 90) m.vx *= -1;
+
+      const hoverY = m.baseY + Math.sin(t * 4.5 + m.x * 0.02) * 7;
+      m.y = hoverY;
       m.sprite.setPosition(m.x, m.y);
-      m.hpFill.setPosition(m.x - 25, m.y - 46);
+      m.hpFill.setPosition(m.x - 25, m.y - 48);
+
       if (!m.isDecoy) {
-        m.attackTimer -= dt;
-        if (m.attackTimer <= 0) {
-          m.attackTimer = 4.2;
-          this.spawnMagicOrb(m.x, m.y - 10, false);
+        if (m.castWindup > 0) {
+          // 施法起手預兆：浮高、發亮微縮放抖動
+          m.castWindup -= dt;
+          m.sprite.setPosition(m.x, m.y - 10);
+          m.sprite.setScale(0.24 + Math.sin(t * 28) * 0.015);
+          m.sprite.setTint(0xfef08a);
+          if (m.castWindup <= 0) {
+            m.sprite.clearTint();
+            m.sprite.setScale(0.22);
+            m.attackTimer = 4.2;
+            this.spawnMagicOrb(m.x, m.y - 12, false);
+          }
+        } else {
+          m.sprite.rotation = Math.sign(m.vx) * 0.06;
+          m.attackTimer -= dt;
+          if (m.attackTimer <= 0) {
+            m.castWindup = 0.55;
+          }
         }
       }
     }
@@ -1204,8 +1247,10 @@ export class BattleScene extends Phaser.Scene {
   private updateProjectiles(dt: number, _timeSec: number): void {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
-      p.z += p.speedZ * dt;
-      const depthBoost = p.kind === 'missile' ? 0.65 + p.z * 1.15 : 1.0;
+      // 飛彈一開始較慢 (0.14)，越接近越快加速衝臉 (0.14 + z^1.55 * 1.15)
+      const dz = p.kind === 'missile' ? (0.14 + Math.pow(p.z, 1.55) * 1.15) * dt : p.speedZ * dt;
+      p.z += dz;
+      const depthBoost = p.kind === 'missile' ? 0.35 + Math.pow(p.z, 1.35) * 1.6 : 1.0;
       p.x += p.vx * depthBoost * dt;
       p.y += p.vy * depthBoost * dt;
       p.gfx.setPosition(p.x, p.y);
@@ -1265,13 +1310,24 @@ export class BattleScene extends Phaser.Scene {
   private updateRedCircles(dt: number): void {
     if (this.redCircles.length === 0) return;
     this.redCircleTimer -= dt;
+    const ratio = Math.max(0, this.redCircleTimer / 5.5);
+
+    for (const rc of this.redCircles) {
+      rc.outerArc.rotation += dt * 2.4;
+      rc.timerArc.clear();
+      rc.timerArc.lineStyle(3, 0xfacc15, 0.9);
+      rc.timerArc.beginPath();
+      rc.timerArc.arc(0, 0, 27, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+      rc.timerArc.strokePath();
+    }
+
     if (this.redCircleTimer <= 0) {
       for (const rc of this.redCircles) rc.gfx.destroy();
       this.redCircles = [];
       this.playerHp = Math.max(0, this.playerHp - 28);
       this.audio.playExplosion();
       this.cameras.main.shake(220, 0.016);
-      this.showBanner('💥 紅圈未及時擊破！遭受全場衝擊 -28 HP', false, 2.0);
+      this.showBanner('紅圈未及時擊破！遭受全場衝擊 -28 HP', false, 2.0);
       if (this.playerHp <= 0) this.finishBattle(false);
     }
   }

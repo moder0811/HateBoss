@@ -324,10 +324,15 @@ export class BossEntity {
       const right = this.parts[1];
       right.glowRing.lineStyle(3, 0x38bdf8, 0.92);
       right.glowRing.strokeCircle(0, 0, 30 + Math.sin(timeSec * 26) * 4);
-      this.rightArm.rotation = -0.95;
+      // 施法起手勢：右臂高舉蓄力＋微前傾＋法陣脈衝
+      this.rightArm.rotation = -1.35 + Math.sin(timeSec * 20) * 0.08;
+      this.leftArm.rotation = 0.35;
+      this.bodyContainer.y = -6 + Math.sin(timeSec * 18) * 2;
+      this.bodyContainer.rotation = 0.06;
       if (this.stateTimer <= 0) {
         const drainSp = this.persona.specialMechanic === 'hrSealSp';
         this.callbacks.onFireMagic(right.worldX, right.worldY, drainSp);
+        this.hitTilt = -0.1; // 施法出手瞬間的微幅後座力
         this.aiState = 'PATROL';
         this.actionCooldown = this.phase === 2 ? 1.4 : 2.0;
       }
