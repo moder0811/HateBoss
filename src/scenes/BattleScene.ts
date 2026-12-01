@@ -916,9 +916,10 @@ export class BattleScene extends Phaser.Scene {
     this.audio.playGunshot(w.id);
     this.cameras.main.shake(55, w.id === 'rpg' ? 0.012 : 0.003);
 
+    const worldPt = this.cameras.main.getWorldPoint(this.aimX, this.aimY);
     for (let i = 0; i < w.pellets; i++) {
-      const hx = this.aimX + (Math.random() - 0.5) * w.spreadPx * 2;
-      const hy = this.aimY + (Math.random() - 0.5) * w.spreadPx * 2;
+      const hx = worldPt.x + (Math.random() - 0.5) * w.spreadPx * 2;
+      const hy = worldPt.y + (Math.random() - 0.5) * w.spreadPx * 2;
       this.resolveShotHit(hx, hy, w);
     }
   }
@@ -943,15 +944,22 @@ export class BattleScene extends Phaser.Scene {
 
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
-      const hitRadius = p.kind === 'missile' ? 36 : p.kind === 'magic' ? 44 : 0;
+      const scaleFactor = 0.65 + p.z * 0.85;
+      const hitRadius = p.kind === 'missile' ? 42 * scaleFactor : p.kind === 'magic' ? 48 * scaleFactor : 0;
       if (hitRadius > 0 && Phaser.Math.Distance.Between(hx, hy, p.x, p.y) <= hitRadius) {
         p.hp -= w.damage;
         this.spawnHitSpark(hx, hy, p.kind === 'missile' ? 0xf97316 : 0x38bdf8);
+        if (p.vfxSprite) {
+          this.tweens.add({ targets: p.vfxSprite, scale: 1.25, duration: 60, yoyo: true });
+        }
         if (p.hp <= 0) {
           p.gfx.destroy();
           this.projectiles.splice(i, 1);
           this.audio.playExplosion();
+          this.spawnHitSpark(p.x, p.y, 0xfacc15);
           this.spawnFloatingText(p.x, p.y, p.kind === 'missile' ? '攔截飛彈!' : '擊破魔法!', '#fbbf24');
+        } else {
+          this.spawnFloatingText(p.x, p.y - 12, `-${w.damage}`, '#e2e8f0');
         }
         return;
       }
@@ -1087,7 +1095,7 @@ export class BattleScene extends Phaser.Scene {
       z: 0.05,
       speedZ: 0.48,
       damage: spell.damage,
-      hp: 55,
+      hp: 34,
       parryable: true,
       piercesCover: false,
       drainSp,
@@ -1269,13 +1277,62 @@ export class BattleScene extends Phaser.Scene {
 
   private drawCrosshair(): void {
     this.crosshairGfx.clear();
-    const color = this.isReloading ? 0x38bdf8 : this.weaponFlashTimer > 0 ? 0xfacc15 : 0xf4f4f5;
-    this.crosshairGfx.lineStyle(2, color, 0.9);
-    this.crosshairGfx.strokeCircle(this.aimX, this.aimY, 13);
-    this.crosshairGfx.lineBetween(this.aimX - 20, this.aimY, this.aimX - 7, this.aimY);
-    this.crosshairGfx.lineBetween(this.aimX + 7, this.aimY, this.aimX + 20, this.aimY);
-    this.crosshairGfx.lineBetween(this.aimX, this.aimY - 20, this.aimX, this.aimY - 7);
-    this.crosshairGfx.lineBetween(this.aimX, this.aimY + 7, this.aimX, this.aimY + 20);
+    const { width, height } = this.scale;
+    const worldPt = this.cameras.main.getWorldPoint(this.aimX, this.aimY);
+    const x = worldPt.x;
+    const y = worldPt.y;
+    const wid = this.currentWeapon.id;
+    const spread = 12 + this.weaponRecoil * 0.48;
+
+    // 1. 戰術雷射瞄準線（非近戰且探頭或待命時由槍口射向準星）
+    if (wid !== 'melee') {
+      const muzzleX = width * 0.72 + (this.aimX - width * 0.5) * 0.05 - 35;
+      const muzzleY = height - (this.inCover ? 35 : 95) + this.weaponRecoil * 0.4;
+      const laserColor = this.isReloading ? 0x38bdf8 : 0x22c55e;
+      this.crosshairGfx.lineStyle(3, laserColor, 0.35);
+      this.crosshairGfx.lineBetween(muzzleX, muzzleY, x, y);
+      this.crosshairGfx.lineStyle(1.3, 0xffffff, 0.85);
+      this.crosshairGfx.lineBetween(muzzleX, muzzleY, x, y);
+      this.crosshairGfx.fillStyle(laserColor, 0.9);
+      this.crosshairGfx.fillCircle(x, y, 4);
+      this.crosshairGfx.fillStyle(0xffffff, 1);
+      this.crosshairGfx.fillCircle(x, y, 1.8);
+    }
+
+    // 2. 依武器類型切換經典 COD 風格準心
+    const reticleColor = this.isReloading ? 0x38bdf8 : this.weaponFlashTimer > 0 ? 0xfacc15 : 0xf59e0b;
+    if (wid === 'melee') {
+      this.crosshairGfx.lineStyle(2.5, 0xfbbf24, 0.95);
+      this.crosshairGfx.strokeCircle(x, y, 16 + this.weaponRecoil * 0.3);
+    } else if (wid === 'pistol') {
+      this.crosshairGfx.lineStyle(2.2, 0xffffff, 0.92);
+      this.crosshairGfx.lineBetween(x - spread - 8, y, x - spread + 3, y);
+      this.crosshairGfx.lineBetween(x + spread - 3, y, x + spread + 8, y);
+      this.crosshairGfx.lineBetween(x, y + spread - 3, x, y + spread + 8);
+    } else if (wid === 'shotgun') {
+      const r = 28 + this.weaponRecoil * 0.4;
+      this.crosshairGfx.lineStyle(2.2, reticleColor, 0.92);
+      this.crosshairGfx.strokeCircle(x, y, r);
+      this.crosshairGfx.lineStyle(2.2, 0xffffff, 0.92);
+      this.crosshairGfx.lineBetween(x - r - 6, y, x - r + 4, y);
+      this.crosshairGfx.lineBetween(x + r - 4, y, x + r + 6, y);
+      this.crosshairGfx.lineBetween(x, y - r - 6, x, y - r + 4);
+      this.crosshairGfx.lineBetween(x, y + r - 4, x, y + r + 6);
+    } else if (wid === 'rpg') {
+      this.crosshairGfx.lineStyle(2.2, reticleColor, 0.95);
+      this.crosshairGfx.lineBetween(x - 24, y - 14, x - 24, y + 14);
+      this.crosshairGfx.lineBetween(x + 24, y - 14, x + 24, y + 14);
+      this.crosshairGfx.lineBetween(x - 16, y, x + 16, y);
+      this.crosshairGfx.lineBetween(x, y - 16, x, y + 22);
+      this.crosshairGfx.lineBetween(x - 8, y + 10, x + 8, y + 10);
+      this.crosshairGfx.lineBetween(x - 5, y + 18, x + 5, y + 18);
+    } else {
+      this.crosshairGfx.lineStyle(2.2, 0xffffff, 0.92);
+      this.crosshairGfx.lineBetween(x - spread - 10, y, x - spread, y);
+      this.crosshairGfx.lineBetween(x + spread, y, x + spread + 10, y);
+      this.crosshairGfx.lineBetween(x, y - spread - 10, x, y - spread);
+      this.crosshairGfx.lineBetween(x, y + spread, x, y + spread + 10);
+    }
   }
 
   private spawnHitSpark(x: number, y: number, color: number): void {
