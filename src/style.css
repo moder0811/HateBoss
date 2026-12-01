@@ -485,8 +485,10 @@ html, body {
 }
 
 .title-backdrop {
-  background: linear-gradient(180deg, rgba(9, 9, 11, 0.72), rgba(9, 9, 11, 0.9)),
-    url('/assets/bg_scifi_title.jpg') center / cover no-repeat;
+  background: linear-gradient(180deg, rgba(9, 9, 11, 0.72), rgba(9, 9, 11, 0.9));
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
 }
 
 .setup-card {

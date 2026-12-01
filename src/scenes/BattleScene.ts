@@ -194,6 +194,12 @@ export class BattleScene extends Phaser.Scene {
     this.bindDomControls();
     this.updateFacePreview();
 
+    const titleModal = document.getElementById('titleModal');
+    if (titleModal) {
+      titleModal.style.backgroundImage =
+        "linear-gradient(180deg, rgba(9, 9, 11, 0.72), rgba(9, 9, 11, 0.9)), url('assets/bg_scifi_title.jpg')";
+    }
+
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && this.started && !this.paused) {
         this.togglePause(true);
@@ -201,25 +207,158 @@ export class BattleScene extends Phaser.Scene {
     });
   }
 
+  /**
+   * 精細繪製 5 位 Boss 專屬預設頭型（含機甲面罩、異形複眼、眼鏡、髮型與立體光影）
+   */
   private createPresetFacePreviewUrl(personaId: PersonaId): string {
     const c = document.createElement('canvas');
-    c.width = 160;
-    c.height = 160;
+    c.width = 180;
+    c.height = 180;
     const ctx = c.getContext('2d')!;
-    const p = PERSONAS[personaId];
-    ctx.fillStyle = '#09090b';
-    ctx.fillRect(0, 0, 160, 160);
-    ctx.fillStyle = '#fde68a';
+    const cx = 90;
+    const cy = 90;
+
     ctx.beginPath();
-    ctx.arc(80, 80, 62, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = `#${p.accentColor.toString(16).padStart(6, '0')}`;
-    ctx.fillRect(42, 62, 26, 12);
-    ctx.fillRect(92, 62, 26, 12);
-    ctx.fillStyle = '#18181b';
-    ctx.font = 'bold 20px "Microsoft JhengHei", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(p.title.slice(0, 3), 80, 118);
+    ctx.arc(cx, cy, 86, 0, Math.PI * 2);
+    ctx.closePath();
+    ctx.clip();
+
+    if (personaId === 'boss') {
+      // 慣老闆：重裝機甲霸王頭盔＋發光紅外線掃描眼罩
+      const grad = ctx.createRadialGradient(cx, cy - 20, 14, cx, cy, 88);
+      grad.addColorStop(0, '#475569');
+      grad.addColorStop(1, '#0f172a');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 180, 180);
+
+      // 機甲頭盔天線與裝甲縫
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(cx - 8, 8, 16, 26);
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(32, 34, 116, 110);
+
+      // 猩紅機甲護目鏡
+      ctx.fillStyle = '#09090b';
+      ctx.fillRect(36, 68, 108, 30);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(46, 76, 36, 14);
+      ctx.fillRect(98, 76, 36, 14);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(58, 80, 12, 6);
+      ctx.fillRect(110, 80, 12, 6);
+
+      // 機械呼吸器面罩
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(54, 114, 72, 36);
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 3;
+      for (let x = 66; x <= 114; x += 12) {
+        ctx.beginPath();
+        ctx.moveTo(x, 118);
+        ctx.lineTo(x, 146);
+        ctx.stroke();
+      }
+    } else if (personaId === 'colleague') {
+      // 小報告同事：多眼紫色異形蜘蛛怪頭型＋尖牙裂嘴
+      const grad = ctx.createRadialGradient(cx, cy, 12, cx, cy, 88);
+      grad.addColorStop(0, '#7e22ce');
+      grad.addColorStop(1, '#2e1065');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 180, 180);
+
+      // 四顆發光異形複眼
+      const eyes = [
+        [56, 74, 14],
+        [124, 74, 14],
+        [74, 52, 9],
+        [106, 52, 9],
+      ];
+      for (const [ex, ey, er] of eyes) {
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(ex, ey, er, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#09090b';
+        ctx.beginPath();
+        ctx.arc(ex, ey, er * 0.42, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 邪惡鋸齒嘴
+      ctx.fillStyle = '#09090b';
+      ctx.beginPath();
+      ctx.arc(cx, 122, 36, 0, Math.PI);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      for (let x = 62; x <= 114; x += 13) {
+        ctx.beginPath();
+        ctx.moveTo(x, 122);
+        ctx.lineTo(x + 6, 136);
+        ctx.lineTo(x + 12, 122);
+        ctx.fill();
+      }
+    } else {
+      // CEO / HR / 女友：高對比立體人像＋專屬髮型、眼鏡與表情
+      const skinGrad = ctx.createRadialGradient(cx - 10, cy - 10, 15, cx, cy, 85);
+      skinGrad.addColorStop(0, '#fef3c7');
+      skinGrad.addColorStop(1, '#f59e0b');
+      ctx.fillStyle = skinGrad;
+      ctx.fillRect(0, 0, 180, 180);
+
+      // 髮型
+      ctx.fillStyle = personaId === 'ceo' ? '#52525b' : personaId === 'hr' ? '#4c0519' : '#be185d';
+      ctx.beginPath();
+      ctx.arc(cx, 54, 78, Math.PI, 0);
+      ctx.fill();
+
+      // 眉毛＋犀利雙眼
+      ctx.strokeStyle = '#18181b';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(46, 68);
+      ctx.lineTo(76, 78);
+      ctx.moveTo(134, 68);
+      ctx.lineTo(104, 78);
+      ctx.stroke();
+
+      ctx.fillStyle = '#18181b';
+      ctx.beginPath();
+      ctx.arc(62, 86, 8, 0, Math.PI * 2);
+      ctx.arc(118, 86, 8, 0, Math.PI * 2);
+      ctx.fill();
+
+      // CEO 金色單片眼鏡 / HR 方框眼鏡
+      if (personaId === 'ceo') {
+        ctx.strokeStyle = '#eab308';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(118, 86, 19, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (personaId === 'hr') {
+        ctx.strokeStyle = '#09090b';
+        ctx.lineWidth = 3.5;
+        ctx.strokeRect(42, 72, 38, 26);
+        ctx.strokeRect(100, 72, 38, 26);
+        ctx.beginPath();
+        ctx.moveTo(80, 84);
+        ctx.lineTo(100, 84);
+        ctx.stroke();
+      }
+
+      // 嘴型（傲嬌嘟嘴 / 奸笑）
+      ctx.strokeStyle = '#991b1b';
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      if (personaId === 'girlfriend') {
+        ctx.arc(cx, 134, 16, Math.PI * 1.15, Math.PI * 1.85);
+      } else {
+        ctx.moveTo(64, 128);
+        ctx.quadraticCurveTo(cx, 144, 118, 122);
+      }
+      ctx.stroke();
+    }
+
     return c.toDataURL('image/png');
   }
 
@@ -301,22 +440,19 @@ export class BattleScene extends Phaser.Scene {
       this.syncHud();
     };
 
-    if (this.customFaceDataUrl) {
-      if (this.activeFaceKey && this.textures.exists(this.activeFaceKey)) {
-        this.textures.remove(this.activeFaceKey);
-      }
-      const faceKey = `custom_face_${Date.now()}`;
-      this.activeFaceKey = faceKey;
-      const img = new Image();
-      img.onload = () => {
-        if (token !== this.battleToken) return;
-        this.textures.addImage(faceKey, img);
-        spawnBoss(faceKey);
-      };
-      img.src = this.customFaceDataUrl;
-    } else {
-      spawnBoss(null);
+    const faceSourceUrl = this.customFaceDataUrl || this.createPresetFacePreviewUrl(this.selectedPersonaId);
+    if (this.activeFaceKey && this.textures.exists(this.activeFaceKey)) {
+      this.textures.remove(this.activeFaceKey);
     }
+    const faceKey = `boss_face_${Date.now()}`;
+    this.activeFaceKey = faceKey;
+    const img = new Image();
+    img.onload = () => {
+      if (token !== this.battleToken) return;
+      this.textures.addImage(faceKey, img);
+      spawnBoss(faceKey);
+    };
+    img.src = faceSourceUrl;
 
     document.getElementById('titleModal')?.classList.add('hidden');
     document.getElementById('resultModal')?.classList.add('hidden');

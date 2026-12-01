@@ -51,6 +51,8 @@ export class BossEntity {
   public readonly faceOverlay: Phaser.GameObjects.Image | null = null;
   public readonly auraGraphics: Phaser.GameObjects.Graphics;
   public readonly capeGraphics: Phaser.GameObjects.Graphics;
+  public readonly leftLeg: Phaser.GameObjects.Container;
+  public readonly rightLeg: Phaser.GameObjects.Container;
   public readonly leftArm: Phaser.GameObjects.Container;
   public readonly rightArm: Phaser.GameObjects.Container;
   public readonly parts: BossPart[] = [];
@@ -100,20 +102,25 @@ export class BossEntity {
     this.capeGraphics = scene.add.graphics();
     this.root.add([this.auraGraphics, this.capeGraphics]);
 
+    // 雙腳／機械或異形步行關節（清楚站在戰場地面上）
+    this.leftLeg = this.createArticulatedLeg(-28, 72, true);
+    this.rightLeg = this.createArticulatedLeg(28, 72, false);
+    this.root.add([this.leftLeg, this.rightLeg]);
+
     this.leftArm = this.createArticulatedArm(-54, -6, true);
     this.rightArm = this.createArticulatedArm(54, -6, false);
     this.root.add([this.leftArm, this.rightArm]);
 
-    // 本體＋自訂大頭照頭部貼合
+    // 本體＋自訂或預設頭型貼合（保留全身比例與雙腳可視）
     this.bodyContainer = scene.add.container(0, 0);
-    this.bodySprite = scene.add.image(0, 6, persona.bodyTexture);
-    const targetHeight = 205;
+    this.bodySprite = scene.add.image(0, -4, persona.bodyTexture);
+    const targetHeight = 195;
     const scale = targetHeight / this.bodySprite.height;
     this.bodySprite.setScale(scale);
     this.bodyContainer.add(this.bodySprite);
 
     if (faceTextureKey && scene.textures.exists(faceTextureKey)) {
-      this.faceOverlay = scene.add.image(0, -64, faceTextureKey);
+      this.faceOverlay = scene.add.image(0, -72, faceTextureKey);
       const faceSize = 62;
       this.faceOverlay.setDisplaySize(faceSize, faceSize);
       this.bodyContainer.add(this.faceOverlay);
@@ -139,6 +146,45 @@ export class BossEntity {
     this.speechContainer.add([this.speechBg, this.speechText]);
     this.root.add(this.speechContainer);
     this.setSpeech(persona.quotes[0], 2.8);
+  }
+
+  private createArticulatedLeg(ox: number, oy: number, isLeft: boolean): Phaser.GameObjects.Container {
+    const leg = this.scene.add.container(ox, oy);
+    const g = this.scene.add.graphics();
+    const isMecha = this.persona.id === 'boss';
+    const isAlien = this.persona.id === 'colleague';
+
+    if (isMecha) {
+      // 雙足重型機甲液壓腿＋機械爪足
+      g.fillStyle(0x1e293b, 1);
+      g.lineStyle(2, 0x94a3b8, 0.95);
+      g.fillRoundedRect(-12, 0, 24, 34, 5);
+      g.strokeRoundedRect(-12, 0, 24, 34, 5);
+      g.fillStyle(0xef4444, 0.9);
+      g.fillCircle(0, 14, 4);
+      g.fillStyle(0x0f172a, 1);
+      g.fillRoundedRect(-18, 32, 36, 14, 4);
+    } else if (isAlien) {
+      // 多節異形節肢長腿
+      const dir = isLeft ? -1 : 1;
+      g.lineStyle(6, 0x581c87, 1);
+      g.lineBetween(0, 0, dir * 24, 20);
+      g.lineBetween(dir * 24, 20, dir * 12, 46);
+      g.fillStyle(0xa855f7, 1);
+      g.fillCircle(dir * 24, 20, 4.5);
+      g.fillCircle(dir * 12, 46, 4);
+    } else {
+      // 戰術長靴與護膝
+      g.fillStyle(0x18181b, 1);
+      g.lineStyle(1.8, this.persona.accentColor, 0.85);
+      g.fillRoundedRect(-9, 0, 18, 36, 5);
+      g.strokeRoundedRect(-9, 0, 18, 36, 5);
+      g.fillStyle(0x09090b, 1);
+      g.fillRoundedRect(-12, 34, 24, 12, 4);
+    }
+
+    leg.add(g);
+    return leg;
   }
 
   private createArticulatedArm(ox: number, oy: number, isLeft: boolean): Phaser.GameObjects.Container {
@@ -290,6 +336,12 @@ export class BossEntity {
     this.leftArm.rotation = armSwing;
     this.rightArm.rotation = -armSwing;
 
+    const walkStep = Math.sin(timeSec * 5.2);
+    this.leftLeg.y = 72 + Math.max(0, walkStep) * -7;
+    this.rightLeg.y = 72 + Math.max(0, -walkStep) * -7;
+    this.leftLeg.rotation = walkStep * 0.08;
+    this.rightLeg.rotation = -walkStep * 0.08;
+
     if (this.aiState === 'PATROL') {
       const baseSpeed = this.persona.specialMechanic === 'colleagueDecoy' ? 165 : 112;
       const speedMult = this.phase === 2 ? 1.35 : 1.0;
@@ -408,14 +460,14 @@ export class BossEntity {
       this.auraGraphics.strokeCircle(0, -10, 118 + Math.sin(timeSec * 14) * 6);
     } else if (this.aiState === 'STAGGERED') {
       this.auraGraphics.lineStyle(3.5, 0xfacc15, 0.85);
-      this.auraGraphics.strokeEllipse(0, 102, 150, 32);
+      this.auraGraphics.strokeEllipse(0, 118, 150, 32);
     } else if (this.phase === 2) {
       const pulse = 0.4 + Math.sin(timeSec * 6) * 0.15;
       this.auraGraphics.lineStyle(3, this.persona.accentColor, pulse);
-      this.auraGraphics.strokeEllipse(0, 102, 165, 34);
+      this.auraGraphics.strokeEllipse(0, 118, 165, 34);
     } else {
       this.auraGraphics.fillStyle(0x000000, 0.45);
-      this.auraGraphics.fillEllipse(0, 102, 130, 26);
+      this.auraGraphics.fillEllipse(0, 118, 130, 26);
     }
 
     const sway = Math.sin(timeSec * 4.5) * 14;
