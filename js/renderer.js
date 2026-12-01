@@ -310,69 +310,69 @@
         // 備援向量關節骨架
         const armSwing = Math.sin(t * 1.4) * 0.12;
         this._drawBossArms(ctx, boss, phase, armSwing);
-      }
 
-      // 立體修身西裝 / 魔王戰袍 (含漸層光影與翻領，非平面矩形)
-      const bodyGrad = ctx.createLinearGradient(-64, 15, 64, 145);
-      bodyGrad.addColorStop(0, phase === 3 ? '#4c0519' : boss.persona.coatColor);
-      bodyGrad.addColorStop(0.55, phase === 3 ? '#1c1917' : '#0f172a');
-      bodyGrad.addColorStop(1, '#09090b');
+        // 立體修身西裝 / 魔王戰袍 (含漸層光影與翻領)
+        const bodyGrad = ctx.createLinearGradient(-64, 15, 64, 145);
+        bodyGrad.addColorStop(0, phase === 3 ? '#4c0519' : boss.persona.coatColor);
+        bodyGrad.addColorStop(0.55, phase === 3 ? '#1c1917' : '#0f172a');
+        bodyGrad.addColorStop(1, '#09090b');
 
-      ctx.fillStyle = bodyGrad;
-      ctx.beginPath();
-      ctx.moveTo(-66, 28);
-      ctx.quadraticCurveTo(-74, 20, -42, 16);
-      ctx.lineTo(42, 16);
-      ctx.quadraticCurveTo(74, 20, 66, 28);
-      ctx.lineTo(54, 134);
-      ctx.quadraticCurveTo(0, 144, -54, 134);
-      ctx.closePath();
-      ctx.fill();
-      ctx.lineWidth = 2.5;
-      ctx.strokeStyle = phase >= 2 ? '#f59e0b' : 'rgba(255,255,255,0.22)';
-      ctx.stroke();
-
-      // 二階/三階肩甲與披風下擺
-      if (phase >= 2) {
-        ctx.fillStyle = phase === 3 ? '#e11d48' : '#f59e0b';
+        ctx.fillStyle = bodyGrad;
         ctx.beginPath();
-        ctx.moveTo(-76, 18);
-        ctx.lineTo(-42, 14);
-        ctx.lineTo(-56, 36);
+        ctx.moveTo(-66, 28);
+        ctx.quadraticCurveTo(-74, 20, -42, 16);
+        ctx.lineTo(42, 16);
+        ctx.quadraticCurveTo(74, 20, 66, 28);
+        ctx.lineTo(54, 134);
+        ctx.quadraticCurveTo(0, 144, -54, 134);
         ctx.closePath();
         ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = phase >= 2 ? '#f59e0b' : 'rgba(255,255,255,0.22)';
+        ctx.stroke();
+
+        // 二階/三階肩甲與披風下擺
+        if (phase >= 2) {
+          ctx.fillStyle = phase === 3 ? '#e11d48' : '#f59e0b';
+          ctx.beginPath();
+          ctx.moveTo(-76, 18);
+          ctx.lineTo(-42, 14);
+          ctx.lineTo(-56, 36);
+          ctx.closePath();
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(76, 18);
+          ctx.lineTo(42, 14);
+          ctx.lineTo(56, 36);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // 襯衫 V 領 + 翻領陰影 + 領帶/裝飾
+        ctx.fillStyle = '#f8fafc';
         ctx.beginPath();
-        ctx.moveTo(76, 18);
-        ctx.lineTo(42, 14);
-        ctx.lineTo(56, 36);
+        ctx.moveTo(-22, 16);
+        ctx.lineTo(22, 16);
+        ctx.lineTo(0, 74);
         ctx.closePath();
         ctx.fill();
+
+        ctx.fillStyle = boss.persona.accentColor;
+        ctx.beginPath();
+        ctx.moveTo(-7, 22);
+        ctx.lineTo(7, 22);
+        ctx.lineTo(11, 88);
+        ctx.lineTo(0, 106);
+        ctx.lineTo(-11, 88);
+        ctx.closePath();
+        ctx.fill();
+
+        // 金屬腰帶扣
+        ctx.fillStyle = '#52525b';
+        ctx.fillRect(-48, 108, 96, 8);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(-10, 106, 20, 12);
       }
-
-      // 襯衫 V 領 + 翻領陰影 + 領帶/裝飾
-      ctx.fillStyle = '#f8fafc';
-      ctx.beginPath();
-      ctx.moveTo(-22, 16);
-      ctx.lineTo(22, 16);
-      ctx.lineTo(0, 74);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.fillStyle = boss.persona.accentColor;
-      ctx.beginPath();
-      ctx.moveTo(-7, 22);
-      ctx.lineTo(7, 22);
-      ctx.lineTo(11, 88);
-      ctx.lineTo(0, 106);
-      ctx.lineTo(-11, 88);
-      ctx.closePath();
-      ctx.fill();
-
-      // 金屬腰帶扣
-      ctx.fillStyle = '#52525b';
-      ctx.fillRect(-48, 108, 96, 8);
-      ctx.fillStyle = '#fbbf24';
-      ctx.fillRect(-10, 106, 20, 12);
 
       // 頭部照片圓框
       const headY = -44;
