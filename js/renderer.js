@@ -13,6 +13,22 @@
     constructor(canvas) {
       this.canvas = canvas;
       this.ctx = canvas.getContext('2d');
+      this.bgImage = new Image();
+      this.bgLoaded = false;
+      this.bgImage.onload = () => {
+        this.bgLoaded = true;
+      };
+      this.bgImage.src = 'assets/bg_battlefield.jpg';
+
+      // 戰場飄浮火星與硝煙灰燼
+      this.embers = Array.from({ length: 34 }, () => ({
+        x: Math.random(),
+        y: Math.random(),
+        r: 1.2 + Math.random() * 2.4,
+        vx: (Math.random() - 0.35) * 0.04,
+        vy: -0.03 - Math.random() * 0.05,
+        alpha: 0.35 + Math.random() * 0.5
+      }));
     }
 
     render(state) {
@@ -100,10 +116,11 @@
         this._drawParrySlash(ctx, w, h, state.parryFlashTimer, state.parrySuccessFlash);
       }
 
-      // 11. 第一人稱武器視角
+      // 11. 妮姬風格前景戰術掩體 (Concrete Cover) + 第一人稱武器視角
+      this._drawTacticalCover(ctx, w, h, state, uiScale);
       this._drawFirstPersonWeapon(ctx, w, h, state, uiScale);
 
-      // 12. 準心與 Hit-Marker
+      // 12. 妮姬戰術準心與 Hit-Marker
       if (!state.isTouchDevice) {
         this._drawCrosshair(ctx, state);
       }
@@ -112,48 +129,101 @@
     }
 
     _drawArena(ctx, w, h, state) {
-      const bgGrad = ctx.createLinearGradient(0, 0, 0, h * 0.65);
-      bgGrad.addColorStop(0, '#090d16');
-      bgGrad.addColorStop(1, '#1e293b');
-      ctx.fillStyle = bgGrad;
-      ctx.fillRect(-30, -30, w + 60, h + 60);
+      // 1. 末日廢墟戰場實景背景圖 (支援視差閃避偏移)
+      if (this.bgLoaded) {
+        const pad = 60;
+        const targetW = w + pad * 2;
+        const targetH = h + pad * 2;
+        const imgRatio = this.bgImage.width / this.bgImage.height;
+        const viewRatio = targetW / targetH;
+        let drawW, drawH;
+        if (viewRatio > imgRatio) {
+          drawW = targetW;
+          drawH = targetW / imgRatio;
+        } else {
+          drawH = targetH;
+          drawW = targetH * imgRatio;
+        }
+        const px = (w - drawW) * 0.5 + state.dodgeOffset * -0.22;
+        const py = (h - drawH) * 0.5;
+        ctx.drawImage(this.bgImage, px, py, drawW, drawH);
 
-      const horizonY = h * 0.52;
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
-      ctx.lineWidth = 1.5;
-      for (let i = 1; i < 6; i++) {
-        const wx = (w / 6) * i;
-        ctx.beginPath();
-        ctx.moveTo(wx, 0);
-        ctx.lineTo(wx, horizonY);
-        ctx.stroke();
+        // 暖色戰術壓暗遮罩，確保前景人物、魔法彈幕與血條對比銳利
+        const vignette = ctx.createRadialGradient(w * 0.5, h * 0.45, Math.min(w, h) * 0.18, w * 0.5, h * 0.5, Math.max(w, h) * 0.78);
+        vignette.addColorStop(0, 'rgba(20, 16, 12, 0.14)');
+        vignette.addColorStop(1, 'rgba(12, 10, 8, 0.62)');
+        ctx.fillStyle = vignette;
+        ctx.fillRect(-30, -30, w + 60, h + 60);
+      } else {
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
+        bgGrad.addColorStop(0, '#2c1e16');
+        bgGrad.addColorStop(0.55, '#422c1e');
+        bgGrad.addColorStop(1, '#141210');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(-30, -30, w + 60, h + 60);
       }
 
-      const floorGrad = ctx.createLinearGradient(0, horizonY, 0, h);
-      floorGrad.addColorStop(0, '#1e293b');
-      floorGrad.addColorStop(1, '#020617');
-      ctx.fillStyle = floorGrad;
-      ctx.fillRect(-30, horizonY, w + 60, h - horizonY + 30);
-
-      const centerX = w * 0.5 + state.dodgeOffset * -0.4;
-      for (let i = -6; i <= 6; i++) {
+      // 2. 戰場飄浮火星與硝煙粒子
+      for (const e of this.embers) {
+        e.x = (e.x + e.vx * 0.016 + 1) % 1;
+        e.y = (e.y + e.vy * 0.016 + 1) % 1;
+        ctx.fillStyle = `rgba(251, 191, 36, ${e.alpha})`;
         ctx.beginPath();
-        ctx.moveTo(centerX + i * 60, horizonY);
-        ctx.lineTo(centerX + i * 240, h + 30);
-        ctx.stroke();
-      }
-      for (let r = 0; r < 5; r++) {
-        const y = horizonY + Math.pow(r / 4, 1.7) * (h - horizonY);
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(w, y);
-        ctx.stroke();
+        ctx.arc(e.x * w, e.y * h, e.r, 0, Math.PI * 2);
+        ctx.fill();
       }
 
+      // 3. 槍口開火暖光照明
       if (state.muzzleFlash > 0) {
-        ctx.fillStyle = `rgba(253, 224, 71, ${state.muzzleFlash * 0.15})`;
+        ctx.fillStyle = `rgba(251, 191, 36, ${state.muzzleFlash * 0.18})`;
         ctx.fillRect(0, 0, w, h);
       }
+    }
+
+    /**
+     * 繪製勝利女神：妮姬標誌性的前景混凝土戰術掩體（含警戒黃黑條紋與彈痕）
+     */
+    _drawTacticalCover(ctx, w, h, state, scale) {
+      const coverH = Math.max(36, 54 * scale);
+      const y = h - coverH;
+      const shift = state.dodgeOffset * 0.35;
+
+      ctx.save();
+      ctx.translate(shift, 0);
+
+      // 掩體本體 (深水泥塊)
+      const grad = ctx.createLinearGradient(0, y, 0, h + 20);
+      grad.addColorStop(0, '#3f3f46');
+      grad.addColorStop(0.25, '#27272a');
+      grad.addColorStop(1, '#09090b');
+      ctx.fillStyle = grad;
+
+      ctx.beginPath();
+      ctx.moveTo(-80, h + 20);
+      ctx.lineTo(-80, y + 10);
+      ctx.lineTo(w * 0.28, y);
+      ctx.lineTo(w * 0.42, y + 14);
+      ctx.lineTo(w * 0.58, y + 14);
+      ctx.lineTo(w * 0.72, y);
+      ctx.lineTo(w + 80, y + 10);
+      ctx.lineTo(w + 80, h + 20);
+      ctx.closePath();
+      ctx.fill();
+
+      // 掩體頂部高光邊線
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.45)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // 左側警戒黃黑條紋飾板
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(w * 0.08, y + 14, 70 * scale, 6);
+      ctx.fillStyle = '#18181b';
+      for (let i = 0; i < 4; i++) {
+        ctx.fillRect(w * 0.08 + i * 16 * scale, y + 14, 7 * scale, 6);
+      }
+
+      ctx.restore();
     }
 
     _drawBossAuraText(ctx, boss, scale) {
@@ -655,25 +725,37 @@
     _drawCrosshair(ctx, state) {
       const x = state.mouseX;
       const y = state.mouseY;
-      const spread = 12 + state.weaponRecoil * 0.45;
-      const color = state.currentWeapon.color || '#22d3ee';
+      const spread = 14 + state.weaponRecoil * 0.45;
+      const color = '#f59e0b';
 
       ctx.save();
       ctx.translate(x, y);
+
+      // 妮姬戰術弧形準心外框
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, spread + 6, -0.55, 0.55);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, spread + 6, Math.PI - 0.55, Math.PI + 0.55);
+      ctx.stroke();
+
+      // 琥珀橘十字刻度
       ctx.strokeStyle = color;
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.moveTo(-spread - 10, 0);
-      ctx.lineTo(-spread, 0);
-      ctx.moveTo(spread, 0);
-      ctx.lineTo(spread + 10, 0);
-      ctx.moveTo(0, -spread - 10);
-      ctx.lineTo(0, -spread);
-      ctx.moveTo(0, spread);
-      ctx.lineTo(0, spread + 10);
+      ctx.moveTo(-spread - 8, 0);
+      ctx.lineTo(-spread + 2, 0);
+      ctx.moveTo(spread - 2, 0);
+      ctx.lineTo(spread + 8, 0);
+      ctx.moveTo(0, -spread - 8);
+      ctx.lineTo(0, -spread + 2);
+      ctx.moveTo(0, spread - 2);
+      ctx.lineTo(0, spread + 8);
       ctx.stroke();
 
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = '#fef08a';
       ctx.beginPath();
       ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
       ctx.fill();

@@ -10,8 +10,8 @@ body, html {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #020617;
-  color: #f8fafc;
+  background: #141210;
+  color: #f5f5f4;
   font-family: "Microsoft JhengHei", "Segoe UI", sans-serif;
 }
 
@@ -31,44 +31,64 @@ body, html {
   touch-action: none;
 }
 
-/* 極簡頂部 HUD (手機/桌面皆不遮擋) */
+/* NIKKE 戰術警戒頂部 HUD */
 .top-hud {
   position: absolute;
   top: 10px;
-  left: 10px;
-  right: 10px;
+  left: 12px;
+  right: 12px;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
   pointer-events: none;
 }
 
 .boss-bar-wrap {
   flex: 1;
-  max-width: 520px;
+  max-width: 560px;
   margin: 0 auto;
-  background: rgba(15, 23, 42, 0.72);
-  border: 1.5px solid rgba(71, 85, 105, 0.8);
-  border-radius: 10px;
-  padding: 5px 10px;
-  backdrop-filter: blur(6px);
+  background: rgba(18, 18, 20, 0.86);
+  border-top: 3px solid #f59e0b;
+  border-bottom: 1.5px solid rgba(255, 255, 255, 0.25);
+  padding: 6px 14px 8px;
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
+}
+
+.boss-hazard-tag {
+  display: inline-block;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 1.5px;
+  color: #141210;
+  background: repeating-linear-gradient(-45deg, #f59e0b, #f59e0b 6px, #1c1917 6px, #1c1917 10px);
+  padding: 1px 8px;
+  margin-right: 6px;
+}
+
+.boss-hazard-tag span {
+  background: #f59e0b;
+  padding: 0 4px;
 }
 
 .boss-bar-header {
   display: flex;
   justify-content: space-between;
-  font-weight: 800;
-  font-size: 12px;
-  margin-bottom: 3px;
-  color: #fecaca;
+  align-items: center;
+  font-weight: 900;
+  font-size: 13px;
+  margin-bottom: 4px;
+  color: #fafaf9;
+  letter-spacing: 0.4px;
 }
 
 .bar-track {
   width: 100%;
-  height: 9px;
-  background: rgba(30, 41, 59, 0.85);
-  border-radius: 999px;
+  height: 10px;
+  background: rgba(41, 37, 36, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  transform: skewX(-18deg);
   overflow: hidden;
 }
 
@@ -77,9 +97,9 @@ body, html {
   transition: width 0.08s linear;
 }
 
-.boss-fill { background: linear-gradient(90deg, #dc2626, #f97316); }
-.hp-fill { background: linear-gradient(90deg, #16a34a, #4ade80); }
-.sp-fill { background: linear-gradient(90deg, #0284c7, #22d3ee); }
+.boss-fill { background: linear-gradient(90deg, #e11d48, #f59e0b); }
+.hp-fill { background: linear-gradient(90deg, #16a34a, #84cc16); }
+.sp-fill { background: linear-gradient(90deg, #ea580c, #facc15); }
 
 .hud-actions {
   display: flex;
@@ -88,30 +108,35 @@ body, html {
 }
 
 .hud-btn {
-  background: rgba(15, 23, 42, 0.75);
-  color: #f8fafc;
-  border: 1px solid #475569;
-  border-radius: 8px;
-  padding: 6px 9px;
+  background: rgba(24, 24, 27, 0.85);
+  color: #fafaf9;
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  padding: 6px 10px;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 800;
   cursor: pointer;
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
 }
 
-/* 連擊徽章 */
+.hud-btn:hover {
+  background: #f59e0b;
+  color: #141210;
+}
+
+/* 連擊戰術徽章 */
 .combo-badge {
   position: absolute;
-  top: 66px;
-  right: 14px;
-  background: linear-gradient(135deg, #facc15, #f97316);
-  color: #0f172a;
+  top: 74px;
+  right: 16px;
+  background: #f59e0b;
+  color: #141210;
   font-weight: 900;
-  font-size: 16px;
-  padding: 4px 12px;
-  border-radius: 999px;
-  border: 2px solid #000000;
-  box-shadow: 0 4px 12px rgba(250, 204, 21, 0.4);
-  transform: rotate(-4deg);
+  font-size: 15px;
+  letter-spacing: 1px;
+  padding: 4px 14px;
+  border-left: 4px solid #ffffff;
+  transform: skewX(-14deg);
+  box-shadow: 0 4px 14px rgba(245, 158, 11, 0.45);
   pointer-events: none;
 }
 
@@ -119,7 +144,7 @@ body, html {
   display: none;
 }
 
-/* 極簡底部 HUD：左下狀態條 + 右下武器輪盤/彈反鈕 */
+/* 極簡底部戰術 HUD */
 .bottom-hud {
   position: absolute;
   bottom: 12px;
@@ -133,16 +158,16 @@ body, html {
 }
 
 .player-stats {
-  width: 170px;
-  background: rgba(15, 23, 42, 0.72);
-  border: 1.5px solid rgba(51, 65, 85, 0.85);
-  border-radius: 10px;
-  padding: 7px 10px;
-  backdrop-filter: blur(6px);
+  width: 185px;
+  background: rgba(18, 18, 20, 0.84);
+  border-left: 3px solid #f59e0b;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+  padding: 8px 12px;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 100%, 0 100%);
 }
 
 .stat-row {
-  margin-bottom: 5px;
+  margin-bottom: 6px;
 }
 
 .stat-row:last-child {
@@ -154,7 +179,8 @@ body, html {
   justify-content: space-between;
   font-size: 11px;
   font-weight: 800;
-  margin-bottom: 2px;
+  color: #e7e5e4;
+  margin-bottom: 3px;
 }
 
 .bottom-actions {
@@ -165,38 +191,37 @@ body, html {
 }
 
 .wheel-pill-btn {
-  background: rgba(15, 23, 42, 0.85);
-  border: 2px solid #38bdf8;
-  color: #f8fafc;
-  padding: 10px 14px;
-  border-radius: 999px;
+  background: rgba(18, 18, 20, 0.88);
+  border: 1.5px solid #f59e0b;
+  color: #fafaf9;
+  padding: 10px 16px;
   font-size: 13px;
   font-weight: 800;
   cursor: pointer;
-  box-shadow: 0 4px 14px rgba(56, 189, 248, 0.3);
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
 }
 
 .parry-btn {
-  background: linear-gradient(135deg, #facc15, #eab308);
-  border: 2px solid #000000;
-  color: #0f172a;
-  padding: 10px 14px;
-  border-radius: 999px;
+  background: linear-gradient(135deg, #f59e0b, #fbbf24);
+  border: 2px solid #ffffff;
+  color: #141210;
+  padding: 10px 16px;
   font-size: 13px;
   font-weight: 900;
   cursor: pointer;
-  box-shadow: 0 4px 14px rgba(250, 204, 21, 0.45);
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+  box-shadow: 0 4px 16px rgba(245, 158, 11, 0.5);
 }
 
 .parry-btn:active {
   transform: scale(0.92);
 }
 
-/* 彈窗共通 */
+/* 彈窗共通 (NIKKE 軍工黑金風格) */
 .modal {
   position: fixed;
   inset: 0;
-  background: rgba(2, 6, 23, 0.82);
+  background: rgba(12, 10, 9, 0.86);
   backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
@@ -210,20 +235,21 @@ body, html {
 }
 
 .modal-card {
-  width: min(580px, 100%);
+  width: min(590px, 100%);
   max-height: 92vh;
   overflow-y: auto;
-  background: #0f172a;
-  border: 2px solid #38bdf8;
-  border-radius: 16px;
-  padding: 20px;
-  box-shadow: 0 25px 50px rgba(0, 0, 0, 0.7);
+  background: #18181b;
+  border-top: 4px solid #f59e0b;
+  border-bottom: 2px solid #52525b;
+  padding: 22px;
+  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.85);
 }
 
 .modal-card h1, .modal-card h2 {
   margin-top: 0;
   font-size: 20px;
-  color: #f8fafc;
+  color: #fafaf9;
+  letter-spacing: 0.5px;
 }
 
 .setup-grid {
@@ -240,11 +266,11 @@ body, html {
     justify-items: center;
   }
   .player-stats {
-    width: 142px;
-    padding: 6px 8px;
+    width: 144px;
+    padding: 6px 9px;
   }
   .wheel-pill-btn, .parry-btn {
-    padding: 9px 11px;
+    padding: 9px 12px;
     font-size: 12px;
   }
   .wheel-pill-btn small {
@@ -264,8 +290,8 @@ body, html {
   height: 120px;
   border-radius: 50%;
   object-fit: cover;
-  border: 4px solid #facc15;
-  background: #1e293b;
+  border: 3px solid #f59e0b;
+  background: #27272a;
 }
 
 .persona-group {
@@ -276,20 +302,19 @@ body, html {
 
 .persona-btn {
   flex: 1;
-  padding: 8px 6px;
-  border-radius: 8px;
-  border: 2px solid #334155;
-  background: #1e293b;
-  color: #cbd5e1;
+  padding: 9px 6px;
+  border: 1.5px solid #3f3f46;
+  background: #27272a;
+  color: #d4d4d8;
   font-size: 13px;
   font-weight: 800;
   cursor: pointer;
 }
 
 .persona-btn.active {
-  border-color: #facc15;
-  background: #334155;
-  color: #ffffff;
+  border-color: #f59e0b;
+  background: #451a03;
+  color: #fef3c7;
 }
 
 .field-label {
@@ -297,15 +322,14 @@ body, html {
   font-size: 12px;
   font-weight: 700;
   margin: 8px 0 5px;
-  color: #cbd5e1;
+  color: #d4d4d8;
 }
 
 input[type="text"] {
   width: 100%;
   padding: 8px 10px;
-  border-radius: 8px;
-  border: 1px solid #475569;
-  background: #1e293b;
+  border: 1px solid #52525b;
+  background: #27272a;
   color: #ffffff;
   font-size: 14px;
 }
@@ -321,27 +345,27 @@ input[type="text"] {
   width: 100%;
   padding: 13px;
   border: none;
-  border-radius: 10px;
-  background: linear-gradient(90deg, #ef4444, #f97316);
+  background: linear-gradient(90deg, #e11d48, #f59e0b);
   color: #ffffff;
   font-size: 16px;
   font-weight: 900;
+  letter-spacing: 1px;
   cursor: pointer;
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
 }
 
 .secondary-btn {
   padding: 8px 12px;
-  border-radius: 8px;
-  border: 1px solid #475569;
-  background: #1e293b;
-  color: #e2e8f0;
+  border: 1px solid #52525b;
+  background: #27272a;
+  color: #e4e4e7;
   cursor: pointer;
   font-weight: 700;
 }
 
-/* GTA6 風格 360 度環狀武器輪盤 */
+/* GTA 風格 360 度環狀武器輪盤 (軍工琥珀配色) */
 .wheel-backdrop {
-  background: rgba(2, 6, 23, 0.72);
+  background: rgba(12, 10, 9, 0.78);
 }
 
 .radial-wheel-wrap {
@@ -360,17 +384,17 @@ input[type="text"] {
 }
 
 .radial-slice path {
-  fill: rgba(15, 23, 42, 0.88);
-  stroke: rgba(56, 189, 248, 0.55);
+  fill: rgba(24, 24, 27, 0.92);
+  stroke: rgba(245, 158, 11, 0.5);
   stroke-width: 2;
   cursor: pointer;
-  transition: fill 0.12s, transform 0.12s;
+  transition: fill 0.12s;
 }
 
 .radial-slice:hover path,
 .radial-slice.active path {
-  fill: rgba(30, 58, 138, 0.92);
-  stroke: #facc15;
+  fill: rgba(180, 83, 9, 0.92);
+  stroke: #fef08a;
   stroke-width: 3;
 }
 
@@ -384,7 +408,7 @@ input[type="text"] {
 .radial-label {
   font-size: 10.5px;
   font-weight: 800;
-  fill: #e2e8f0;
+  fill: #fafaf9;
   text-anchor: middle;
   dominant-baseline: middle;
   pointer-events: none;
@@ -392,11 +416,11 @@ input[type="text"] {
 
 .radial-hub {
   position: absolute;
-  width: 134px;
-  height: 134px;
+  width: 136px;
+  height: 136px;
   border-radius: 50%;
-  background: rgba(2, 6, 23, 0.92);
-  border: 2px solid #facc15;
+  background: rgba(18, 18, 20, 0.96);
+  border: 2.5px solid #f59e0b;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -409,25 +433,25 @@ input[type="text"] {
 .hub-title {
   font-size: 12px;
   font-weight: 900;
-  color: #f8fafc;
+  color: #fafaf9;
   margin-bottom: 4px;
 }
 
 .hub-desc {
   font-size: 10px;
-  color: #38bdf8;
+  color: #fbbf24;
   font-weight: 700;
   margin-bottom: 4px;
 }
 
 .hub-hint {
   font-size: 9px;
-  color: #94a3b8;
+  color: #a1a1aa;
 }
 
 .result-stats {
-  background: #1e293b;
-  border-radius: 10px;
+  background: #27272a;
+  border-left: 3px solid #f59e0b;
   padding: 14px;
   margin: 14px 0 18px;
   line-height: 1.9;
