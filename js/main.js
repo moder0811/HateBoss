@@ -587,10 +587,10 @@
       // Boss AI
       const boss = s.boss;
       if (boss && boss.hp > 0) {
+        const hpRatio = boss.hp / boss.maxHp;
         if (boss.staggerTimer > 0) {
           boss.staggerTimer -= dt;
         } else {
-          const hpRatio = boss.hp / boss.maxHp;
           const speedMult = hpRatio < 0.4 ? 1.7 : hpRatio < 0.7 ? 1.3 : 1.0;
           boss.x += boss.vx * speedMult * dt;
           boss.y = boss.baseY + Math.sin(now * 0.0035) * 12;
@@ -1248,5 +1248,8 @@
 
   global.addEventListener('DOMContentLoaded', () => {
     Game.instance = new StressBusterGame();
+    if (new URLSearchParams(global.location.search).get('autostart') === '1') {
+      Game.instance.startGame();
+    }
   });
 })(window);
