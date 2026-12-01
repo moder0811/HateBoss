@@ -112,6 +112,10 @@
       document.getElementById('startBtn').addEventListener('click', () => this.startGame());
       document.getElementById('restartBtn').addEventListener('click', () => this.startGame());
       document.getElementById('backMenuBtn').addEventListener('click', () => this.showSetupModal());
+      document.getElementById('bgmBtn').addEventListener('click', () => {
+        const on = Game.audio.toggleBGM();
+        document.getElementById('bgmBtn').textContent = on ? '🎵 動感配樂開' : '🎵 配樂關';
+      });
       document.getElementById('muteBtn').addEventListener('click', () => {
         Game.audio.muted = !Game.audio.muted;
         document.getElementById('muteBtn').textContent = Game.audio.muted ? '🔇 靜音中' : '🔊 音效開';
@@ -244,12 +248,15 @@
 
     showSetupModal() {
       this.running = false;
+      Game.audio.stopBGM();
       document.getElementById('resultModal').classList.add('hidden');
       document.getElementById('setupModal').classList.remove('hidden');
     }
 
     startGame() {
       Game.audio.init();
+      Game.audio.intenseMode = false;
+      Game.audio.startBGM();
       this._resizeCanvas();
 
       const persona = Game.PERSONAS[this.selectedPersonaId];
@@ -376,6 +383,7 @@
         }
         if (!s.summonedStage2 && hpRatio <= 0.38) {
           s.summonedStage2 = true;
+          Game.audio.intenseMode = true;
           this._summonMinions(boss, 3);
         }
       }
@@ -407,6 +415,7 @@
           // 命中玩家判定 (閃避或舉盾可減免)
           const dodged = Math.abs(s.dodgeOffset) > 45;
           if (s.shieldActive) {
+            Game.audio.playShieldBlock();
             this._addFloatingText(this.canvas.width * 0.5, this.canvas.height * 0.65, '🛡️ 護盾格擋!', '#38bdf8', false);
           } else if (dodged) {
             this._addFloatingText(this.canvas.width * 0.5, this.canvas.height * 0.65, '💨 閃避成功!', '#4ade80', false);
@@ -671,6 +680,7 @@
     }
 
     _summonMinions(boss, count) {
+      Game.audio.playSummonAlert();
       const templates = boss.persona.minions;
       this._addFloatingText(this.canvas.width * 0.5, 110, boss.persona.summonTitle, '#f43f5e', true);
       for (let i = 0; i < count; i++) {
@@ -751,6 +761,7 @@
 
     _finishGame(victory) {
       this.running = false;
+      Game.audio.stopBGM();
       const elapsed = ((performance.now() - this.state.startTime) / 1000).toFixed(1);
       const acc = this.state.shotsFired > 0 ? Math.round((this.state.shotsHit / this.state.shotsFired) * 100) : 0;
 
