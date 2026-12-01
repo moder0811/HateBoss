@@ -38,6 +38,25 @@
         this.bossSprites[id] = entry;
       }
 
+      // 5 位頭目各自專屬小弟立繪
+      this.minionSprites = {};
+      const minionMap = {
+        boss: 'assets/minion_boss.png',
+        ceo: 'assets/minion_ceo.png',
+        hr: 'assets/minion_hr.png',
+        colleague: 'assets/minion_colleague.png',
+        girlfriend: 'assets/minion_girlfriend.png'
+      };
+      for (const [id, src] of Object.entries(minionMap)) {
+        const img = new Image();
+        const entry = { img, loaded: false };
+        img.onload = () => {
+          entry.loaded = true;
+        };
+        img.src = src;
+        this.minionSprites[id] = entry;
+      }
+
       // 戰場飄浮火星與硝煙灰燼
       this.embers = Array.from({ length: 34 }, () => ({
         x: Math.random(),
@@ -74,7 +93,7 @@
 
       // 3. 小弟 / 親友團 & 逃跑補給無人機 & 妮姬紅圈弱點
       for (const m of state.minions) {
-        this._drawMinion(ctx, m, uiScale);
+        this._drawMinion(ctx, m, uiScale, state);
       }
       for (const d of state.lootDrones) {
         this._drawLootDrone(ctx, d, uiScale);
@@ -605,7 +624,10 @@
       ctx.restore();
     }
 
-    _drawMinion(ctx, m, scale) {
+    _drawMinion(ctx, m, scale, state) {
+      const personaId = state && state.boss ? state.boss.persona.id : 'boss';
+      const spr = this.minionSprites[personaId] || this.minionSprites.boss;
+
       ctx.save();
       ctx.translate(m.x, m.y);
       ctx.scale(scale, scale);
@@ -618,36 +640,44 @@
       ctx.ellipse(0, 74, 34, 9, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = m.hitFlash > 0 ? '#ffffff' : m.color;
-      ctx.beginPath();
-      ctx.roundRect(-28, 8, 56, 64, 12);
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = '#0f172a';
-      ctx.stroke();
+      if (spr && spr.loaded) {
+        const bob = Math.sin(performance.now() * 0.006 + m.x) * 3;
+        const mh = 132;
+        const mw = mh * (spr.img.width / spr.img.height);
+        ctx.save();
+        if (m.hitFlash > 0) {
+          ctx.filter = 'brightness(2.2)';
+        }
+        ctx.drawImage(spr.img, -mw / 2, -52 + bob, mw, mh);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = m.hitFlash > 0 ? '#ffffff' : m.color;
+        ctx.beginPath();
+        ctx.roundRect(-28, 8, 56, 64, 12);
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#0f172a';
+        ctx.stroke();
 
-      ctx.fillStyle = m.hitFlash > 0 ? '#fecaca' : '#fed7aa';
-      ctx.beginPath();
-      ctx.arc(0, -18, 26, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+        ctx.fillStyle = m.hitFlash > 0 ? '#fecaca' : '#fed7aa';
+        ctx.beginPath();
+        ctx.arc(0, -18, 26, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
 
       ctx.fillStyle = '#0f172a';
-      ctx.fillRect(-16, -25, 12, 7);
-      ctx.fillRect(4, -25, 12, 7);
-
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(-30, -58, 60, 7);
+      ctx.fillRect(-30, -64, 60, 7);
       ctx.fillStyle = '#f97316';
-      ctx.fillRect(-29, -57, 58 * Math.max(0, m.hp / m.maxHp), 5);
+      ctx.fillRect(-29, -63, 58 * Math.max(0, m.hp / m.maxHp), 5);
 
       ctx.font = 'bold 12px "Microsoft JhengHei", sans-serif';
       ctx.textAlign = 'center';
       ctx.strokeStyle = '#000000';
       ctx.lineWidth = 3;
-      ctx.strokeText(m.name, 0, -64);
+      ctx.strokeText(m.name, 0, -70);
       ctx.fillStyle = '#f8fafc';
-      ctx.fillText(m.name, 0, -64);
+      ctx.fillText(m.name, 0, -70);
       ctx.restore();
     }
 

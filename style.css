@@ -339,8 +339,41 @@ body, html {
 }
 
 .title-backdrop {
-  background: linear-gradient(rgba(16, 13, 10, 0.72), rgba(10, 8, 6, 0.88)), url('assets/bg_battlefield.jpg') center/cover no-repeat;
+  background: url('assets/bg_scifi_title.jpg') center/cover no-repeat;
   backdrop-filter: none;
+}
+
+.setup-card {
+  background: rgba(12, 26, 58, 0.58) !important;
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(125, 211, 252, 0.45) !important;
+  border-top: 3px solid #38bdf8 !important;
+  box-shadow: 0 20px 60px rgba(14, 165, 233, 0.28) !important;
+}
+
+.setup-card .title-badge {
+  background: #38bdf8;
+  color: #082f49;
+}
+
+.setup-card .persona-btn {
+  background: rgba(15, 38, 82, 0.65);
+  border-color: rgba(125, 211, 252, 0.28);
+}
+
+.setup-card .persona-btn.active {
+  background: rgba(2, 132, 199, 0.72);
+  border-color: #7dd3fc;
+  color: #ffffff;
+}
+
+.setup-card input[type="text"] {
+  background: rgba(10, 22, 48, 0.72);
+  border-color: rgba(125, 211, 252, 0.35);
+}
+
+.setup-card .primary-btn {
+  background: linear-gradient(90deg, #0284c7, #38bdf8, #818cf8);
 }
 
 .modal.hidden {
