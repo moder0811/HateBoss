@@ -228,6 +228,48 @@ body, html {
   margin-bottom: 3px;
 }
 
+/* 現代簡約半透明圓形虛擬瞄準搖桿 */
+.aim-joystick {
+  position: relative;
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  background: rgba(18, 18, 20, 0.48);
+  border: 1.5px solid rgba(255, 255, 255, 0.32);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  touch-action: none;
+  flex-shrink: 0;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.aim-joystick.active {
+  border-color: #f59e0b;
+  background: rgba(24, 21, 18, 0.72);
+}
+
+.joystick-ring {
+  position: absolute;
+  inset: 14px;
+  border-radius: 50%;
+  border: 1px dashed rgba(245, 158, 11, 0.35);
+  pointer-events: none;
+}
+
+.joystick-knob {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(250, 250, 249, 0.85);
+  border: 2px solid #f59e0b;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+  transform: translate(0, 0);
+}
+
 .bottom-actions {
   display: flex;
   align-items: center;
@@ -451,7 +493,49 @@ body, html {
     width: 96px;
     padding: 5px 6px;
   }
-  .bottom-actions {
+  /* 現代簡約半透明圓形虛擬瞄準搖桿 */
+.aim-joystick {
+  position: relative;
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  background: rgba(18, 18, 20, 0.48);
+  border: 1.5px solid rgba(255, 255, 255, 0.32);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  touch-action: none;
+  flex-shrink: 0;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.aim-joystick.active {
+  border-color: #f59e0b;
+  background: rgba(24, 21, 18, 0.72);
+}
+
+.joystick-ring {
+  position: absolute;
+  inset: 14px;
+  border-radius: 50%;
+  border: 1px dashed rgba(245, 158, 11, 0.35);
+  pointer-events: none;
+}
+
+.joystick-knob {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(250, 250, 249, 0.85);
+  border: 2px solid #f59e0b;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+  transform: translate(0, 0);
+}
+
+.bottom-actions {
     gap: 4px;
   }
   .wheel-pill-btn {
