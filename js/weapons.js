@@ -188,6 +188,49 @@
       piercing: true,
       color: '#a855f7',
       desc: '未來科技！消耗 35 技能值，瞬間貫穿所有小弟與擋箭牌直擊本體！'
+    },
+    {
+      id: 'minigun',
+      slot: 10,
+      airdropOnly: true,
+      category: '空投限定・重火力',
+      name: 'M134 裁員六管加特林',
+      shortName: '加特林',
+      icon: '🔥',
+      damage: 24,
+      fireRateMs: 48,
+      auto: true,
+      spCost: 0,
+      spGainOnHit: 2,
+      pellets: 1,
+      spread: 14,
+      recoil: 6,
+      shake: 2.5,
+      color: '#fbbf24',
+      desc: '空投限定！零消耗極限狂射 20 發/秒，瞬間撕碎飛彈與小弟！'
+    },
+    {
+      id: 'nuke',
+      slot: 11,
+      airdropOnly: true,
+      category: '空投限定・終極兵器',
+      name: '☢️ 離職信終極核彈',
+      shortName: '離職核彈',
+      icon: '☢️',
+      damage: 460,
+      fireRateMs: 1100,
+      auto: false,
+      chargeable: true,
+      chargeTimeMs: 650,
+      spCost: 55,
+      spGainOnHit: 0,
+      pellets: 1,
+      spread: 0,
+      recoil: 60,
+      shake: 36,
+      aoeRadius: 320,
+      color: '#facc15',
+      desc: '空投限定！蓄力轟出全場毀滅核爆，瞬間清場並重創魔王！'
     }
   ];
 
@@ -200,7 +243,9 @@
     grenade: '<circle cx="12" cy="14" r="6" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M10 8V5h4v3M14 5l3 2" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/>',
     rpg: '<path d="M3 10h14l4 2-4 2H3zM8 14v4M13 14v3" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/>',
     plasma: '<path d="M2 11h13l4-2v6l-4-2H2zM19 12h3M7 8v8" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
-    railgun: '<path d="M2 10h19M2 14h19M5 8v8M11 8v8" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/>'
+    railgun: '<path d="M2 10h19M2 14h19M5 8v8M11 8v8" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/>',
+    minigun: '<path d="M2 9h18M2 12h20M2 15h18M6 7v10M15 7v10" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/>',
+    nuke: '<circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8" fill="none"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 3v4M4.2 16.5l3.5-2M19.8 16.5l-3.5-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'
   };
 
   Game.getWeaponSvg = function (id, size = 18) {

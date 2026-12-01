@@ -225,6 +225,14 @@
           this._playTone({ type: 'sawtooth', freqStart: 2600, freqEnd: 55, duration: 0.34, gain: 0.65, delay: 0.04 });
           this._playNoise({ duration: 0.28, filterType: 'highpass', freqStart: 3600, freqEnd: 400, gain: 0.6, delay: 0.04 });
           break;
+        case 'minigun':
+          this._playNoise({ duration: 0.05, filterType: 'bandpass', freqStart: 2600, freqEnd: 700, gain: 0.38 });
+          this._playTone({ type: 'sawtooth', freqStart: 240, freqEnd: 65, duration: 0.045, gain: 0.3 });
+          break;
+        case 'nuke':
+          this._playNoise({ duration: 0.55, filterType: 'bandpass', freqStart: 1500, freqEnd: 180, gain: 0.8 });
+          this._playTone({ type: 'sawtooth', freqStart: 220, freqEnd: 40, duration: 0.5, gain: 0.7 });
+          break;
       }
     }
 

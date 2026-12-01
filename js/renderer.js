@@ -102,9 +102,14 @@
         this._drawRedCircles(ctx, state.redCircles, state.redCircleTimer, uiScale);
       }
 
-      // 4. 勇者鬥惡龍風格元素魔法彈幕 (含隻狼彈反黃金時機圈)
+      // 4. 勇者鬥惡龍風格元素魔法彈幕 + 齊射追蹤飛彈
       for (const ep of state.enemyProjectiles) {
         this._drawMagicProjectile(ctx, ep, uiScale);
+      }
+      if (state.missiles) {
+        for (const ms of state.missiles) {
+          this._drawBossMissile(ctx, ms, uiScale);
+        }
       }
 
       // 5. 被隻狼彈反回去的強化魔法球
@@ -456,6 +461,78 @@
         this._drawMangaShoutBubble(ctx, 56, headY - 72, boss.speechText);
       }
 
+      // 妮姬可破壞左右部位 (Parts)
+      if (boss.parts && hpRatio > 0) {
+        this._drawBossParts(ctx, boss.parts);
+      }
+
+      // 轉階段鎖血護盾 / 隨扈減傷力場
+      if (hpRatio > 0 && (boss.invulnTimer > 0 || state.minions.length > 0)) {
+        ctx.strokeStyle = boss.invulnTimer > 0 ? 'rgba(250, 204, 21, 0.85)' : 'rgba(56, 189, 248, 0.55)';
+        ctx.lineWidth = boss.invulnTimer > 0 ? 4 : 2.5;
+        ctx.setLineDash([12, 8]);
+        ctx.beginPath();
+        ctx.arc(0, 12, 118, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.font = '900 11px "Microsoft JhengHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = boss.invulnTimer > 0 ? '#fef08a' : '#7dd3fc';
+        ctx.fillText(boss.invulnTimer > 0 ? 'PHASE SHIFT // 無敵變身' : '隨扈減傷 -35%', 0, 140);
+      }
+
+      ctx.restore();
+    }
+
+    /**
+     * 繪製妮姬風格 Boss 可破壞部位（左肩飛彈艙 / 右肩核心）
+     */
+    _drawBossParts(ctx, parts) {
+      for (const part of parts) {
+        if (part.hp <= 0) continue;
+        ctx.save();
+        ctx.translate(part.ox, part.oy);
+        ctx.fillStyle = part.hitFlash > 0 ? '#ffffff' : 'rgba(24, 24, 27, 0.85)';
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(-24, -18, 48, 36, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        // 部位血條
+        ctx.fillStyle = '#09090b';
+        ctx.fillRect(-22, -26, 44, 5);
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(-21, -25, 42 * Math.max(0, part.hp / part.maxHp), 3);
+
+        ctx.font = '900 10px "Microsoft JhengHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fef3c7';
+        ctx.fillText(part.short, 0, 4);
+        ctx.restore();
+      }
+    }
+
+    /**
+     * 繪製 Boss 齊射攔截飛彈 (可用槍在空中打爆)
+     */
+    _drawBossMissile(ctx, ms, uiScale) {
+      const s = (0.5 + ms.z * 1.1) * uiScale;
+      ctx.save();
+      ctx.translate(ms.x, ms.y);
+      ctx.scale(s, s);
+      ctx.fillStyle = '#dc2626';
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.font = '900 10px "Microsoft JhengHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText('飛彈', 0, -18);
       ctx.restore();
     }
 
@@ -805,18 +882,19 @@
       const scale = Math.max(0.35, 1.2 - proj.progress * 0.75);
       ctx.scale(scale, scale);
 
-      if (proj.type === 'rpg') {
-        ctx.fillStyle = '#94a3b8';
+      if (proj.type === 'rpg' || proj.type === 'nuke') {
+        const isNuke = proj.type === 'nuke';
+        ctx.fillStyle = isNuke ? '#facc15' : '#94a3b8';
         ctx.beginPath();
-        ctx.ellipse(0, 0, 14, 24, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 0, isNuke ? 20 : 14, isNuke ? 30 : 24, 0, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#ef4444';
+        ctx.fillStyle = isNuke ? '#e11d48' : '#ef4444';
         ctx.beginPath();
-        ctx.arc(0, -14, 12, 0, Math.PI * 2);
+        ctx.arc(0, -14, isNuke ? 16 : 12, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#facc15';
+        ctx.fillStyle = '#fef08a';
         ctx.beginPath();
-        ctx.arc(0, 22, 10 + Math.random() * 6, 0, Math.PI * 2);
+        ctx.arc(0, 24, 12 + Math.random() * 8, 0, Math.PI * 2);
         ctx.fill();
       } else if (proj.type === 'grenade') {
         ctx.rotate(proj.progress * 12);
@@ -880,13 +958,20 @@
           ctx.fill();
         }
 
-        if (weapon.id === 'rpg') {
-          ctx.fillStyle = '#3f6212';
+        if (weapon.id === 'rpg' || weapon.id === 'nuke') {
+          ctx.fillStyle = weapon.id === 'nuke' ? '#78350f' : '#3f6212';
           ctx.fillRect(-24, -140, 48, 175);
-          ctx.fillStyle = '#ef4444';
+          ctx.fillStyle = weapon.id === 'nuke' ? '#facc15' : '#ef4444';
           ctx.beginPath();
           ctx.arc(0, -145, 18, Math.PI, 0);
           ctx.fill();
+        } else if (weapon.id === 'minigun') {
+          ctx.fillStyle = '#18181b';
+          ctx.fillRect(-22, -145, 44, 165);
+          ctx.fillStyle = '#f59e0b';
+          for (let b = -14; b <= 14; b += 14) {
+            ctx.fillRect(b - 3, -155, 6, 130);
+          }
         } else if (weapon.id === 'plasma' || weapon.id === 'railgun') {
           ctx.fillStyle = '#0f172a';
           ctx.strokeStyle = weapon.color;
@@ -1126,7 +1211,7 @@
         ctx.moveTo(0, -r - 6); ctx.lineTo(0, -r + 4);
         ctx.moveTo(0, r - 4); ctx.lineTo(0, r + 6);
         ctx.stroke();
-      } else if (wid === 'rpg' || wid === 'grenade') {
+      } else if (wid === 'rpg' || wid === 'grenade' || wid === 'nuke') {
         // 火箭筒 / 手榴彈：COD 發射器密位測距十字 + 括號框
         ctx.strokeStyle = color;
         ctx.beginPath();

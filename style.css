@@ -666,6 +666,17 @@ input[type="text"] {
   stroke-width: 3;
 }
 
+.radial-slice.locked path {
+  fill: rgba(12, 12, 14, 0.75);
+  stroke: rgba(82, 82, 91, 0.5);
+  cursor: not-allowed;
+}
+
+.radial-slice.locked .radial-svg-icon,
+.radial-slice.locked .radial-label {
+  opacity: 0.35;
+}
+
 .radial-icon {
   font-size: 22px;
   text-anchor: middle;
