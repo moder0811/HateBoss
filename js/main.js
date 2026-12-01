@@ -53,6 +53,10 @@
 
         boss: null,
         minions: [],
+        lootDrones: [],
+        droneSpawnTimer: 6.5,
+        attachments: { optic: false, mag: false, ubgl: false, stock: false },
+        ubglCounter: 0,
         enemyProjectiles: [],
         reflectedProjectiles: [],
         playerProjectiles: [],
@@ -367,6 +371,10 @@
       s.combo = 0;
       s.comboTimer = 0;
       s.minions = [];
+      s.lootDrones = [];
+      s.droneSpawnTimer = 5.5;
+      s.attachments = { optic: false, mag: false, ubgl: false, stock: false };
+      s.ubglCounter = 0;
       s.enemyProjectiles = [];
       s.reflectedProjectiles = [];
       s.playerProjectiles = [];
@@ -402,6 +410,7 @@
       };
 
       document.getElementById('bossNameHud').textContent = `[P1] ${customName}`;
+      this._updateAttachmentHud();
       document.getElementById('setupModal').classList.add('hidden');
       document.getElementById('resultModal').classList.add('hidden');
       this._toggleWheel(false);
@@ -492,7 +501,8 @@
         this._tryFire();
       }
 
-      s.playerSp = Math.min(s.maxPlayerSp, s.playerSp + s.spRegenPerSec * dt);
+      const spRegen = s.spRegenPerSec + (s.attachments.mag ? 5 : 0);
+      s.playerSp = Math.min(s.maxPlayerSp, s.playerSp + spRegen * dt);
       s.dodgeOffset += (s.dodgeTarget - s.dodgeOffset) * Math.min(1, dt * 14);
       s.weaponRecoil = Math.max(0, s.weaponRecoil - dt * 160);
       s.muzzleFlash = Math.max(0, s.muzzleFlash - dt * 10);
@@ -567,6 +577,27 @@
           this._spawnExplosionParticles(boss.x, boss.y, '#e11d48', 42);
           this._addMangaSfx(boss.x, boss.y - 95, 'FINAL FORM 魔王降臨!!', '#e11d48', 34);
           this._summonMinions(boss, 3);
+        }
+      }
+
+      // 補給無人機定期出現與高速逃離更新
+      s.droneSpawnTimer -= dt;
+      if (s.droneSpawnTimer <= 0 && s.lootDrones.length === 0) {
+        this._spawnLootDrone();
+        s.droneSpawnTimer = 10 + Math.random() * 4;
+      }
+      for (let i = s.lootDrones.length - 1; i >= 0; i--) {
+        const d = s.lootDrones[i];
+        d.age += dt;
+        d.x += d.vx * dt;
+        d.y = d.baseY + Math.sin(d.age * 4.5) * 26;
+        d.hitFlash = Math.max(0, d.hitFlash - dt * 6);
+        if (d.hp <= 0) {
+          this._grantAttachment(d);
+          s.lootDrones.splice(i, 1);
+        } else if ((d.vx > 0 && d.x > this.canvas.width + 80) || (d.vx < 0 && d.x < -80)) {
+          this._addFloatingText(Math.min(this.canvas.width - 70, Math.max(70, d.x)), d.y, '💨 無人機逃走了!', '#a1a1aa', false);
+          s.lootDrones.splice(i, 1);
         }
       }
 
@@ -674,7 +705,8 @@
       const s = this.state;
       const w = s.currentWeapon;
 
-      if (now - s.lastFireTime < w.fireRateMs) return;
+      const fireRate = w.fireRateMs * (s.attachments.mag ? 0.75 : 1);
+      if (now - s.lastFireTime < fireRate) return;
       if (w.spCost > 0 && s.playerSp < w.spCost) {
         Game.audio.playNoEnergy();
         this._addFloatingText(s.mouseX, s.mouseY - 25, '⚡ 技能值不足！', '#facc15', false);
@@ -684,9 +716,10 @@
 
       s.lastFireTime = now;
       s.playerSp = Math.max(0, s.playerSp - w.spCost);
-      s.weaponRecoil = w.recoil;
+      const stockMult = s.attachments.stock ? 0.5 : 1;
+      s.weaponRecoil = w.recoil * stockMult;
       s.muzzleFlash = w.id === 'melee' || w.id === 'grenade' ? 0 : 1;
-      s.shake = Math.max(s.shake, w.shake);
+      s.shake = Math.max(s.shake, w.shake * stockMult);
       s.meleeSide = 1 - s.meleeSide;
       s.shotsFired++;
 
@@ -694,6 +727,27 @@
 
       const muzzleX = this.canvas.width * 0.7;
       const muzzleY = this.canvas.height - 50;
+
+      // 下掛榴彈外掛 (ubgl)：每 4 發免費射出一顆迷你爆破榴彈
+      if (s.attachments.ubgl && w.id !== 'grenade' && w.id !== 'rpg' && w.id !== 'melee') {
+        s.ubglCounter++;
+        if (s.ubglCounter >= 4) {
+          s.ubglCounter = 0;
+          s.playerProjectiles.push({
+            type: 'grenade',
+            startX: muzzleX,
+            startY: muzzleY,
+            x: muzzleX,
+            y: muzzleY,
+            targetX: s.mouseX,
+            targetY: s.mouseY,
+            progress: 0,
+            duration: 0.34,
+            damage: 95,
+            aoeRadius: 125
+          });
+        }
+      }
 
       if (w.id === 'grenade' || w.id === 'rpg') {
         s.playerProjectiles.push({
@@ -728,9 +782,10 @@
       let anyHit = false;
       let anyCrit = false;
 
+      const spreadMult = (s.attachments.optic ? 0.5 : 1) * (s.attachments.stock ? 0.5 : 1);
       for (let i = 0; i < w.pellets; i++) {
-        const hitX = s.mouseX + (Math.random() - 0.5) * w.spread;
-        const hitY = s.mouseY + (Math.random() - 0.5) * w.spread;
+        const hitX = s.mouseX + (Math.random() - 0.5) * w.spread * spreadMult;
+        const hitY = s.mouseY + (Math.random() - 0.5) * w.spread * spreadMult;
         const result = this._checkPointHit(hitX, hitY, w);
         if (result.hit) {
           anyHit = true;
@@ -768,6 +823,18 @@
         }
       }
 
+      // 1.5 檢查是否擊中逃跑的補給無人機
+      for (const d of s.lootDrones) {
+        if (Math.hypot(hx - d.x, hy - d.y) < 42 * sc + 10) {
+          const dmg = Math.round(weapon.damage);
+          d.hp -= dmg;
+          d.hitFlash = 1;
+          this._spawnExplosionParticles(hx, hy, '#facc15', 8);
+          this._addFloatingText(hx, hy - 18, `-${dmg}`, '#fef08a', false);
+          return { hit: true, crit: false };
+        }
+      }
+
       // 2. 小弟判定
       for (const m of s.minions) {
         if (Math.abs(hx - m.x) < 36 * sc && Math.abs(hy - m.y) < 65 * sc) {
@@ -791,7 +858,8 @@
         const inBody = Math.abs(hx - bx) < 62 * sc && hy > boss.y + 15 * sc && hy < boss.y + 140 * sc;
 
         if (distHead <= boss.headRadius * sc) {
-          const dmg = Math.round(weapon.damage * 1.65);
+          const critMult = s.attachments.optic ? 2.15 : 1.65;
+          const dmg = Math.round(weapon.damage * critMult);
           this._damageBoss(dmg, hx, hy, true, weapon.color);
           if (weapon.id === 'melee') this._addMangaSfx(hx, hy - 35, '啪!! SLAP!!', '#fde047', 26);
           hit = true;
@@ -917,6 +985,58 @@
         });
         if (i === 0) this._addMangaSfx(sx + 25, sy - 30, spell.sfxText, spell.midColor, 20 + phase * 3);
       }
+    }
+
+    _spawnLootDrone() {
+      const fromLeft = Math.random() < 0.5;
+      const missing = Game.ATTACHMENTS.filter((a) => !this.state.attachments[a.id]);
+      const pool = missing.length > 0 ? missing : Game.ATTACHMENTS;
+      const loot = pool[Math.floor(Math.random() * pool.length)];
+      const speed = (155 + Math.random() * 55) * (this.canvas.width / 900 + 0.35);
+
+      this.state.lootDrones.push({
+        x: fromLeft ? -45 : this.canvas.width + 45,
+        baseY: this.canvas.height * (0.18 + Math.random() * 0.16),
+        y: this.canvas.height * 0.22,
+        vx: fromLeft ? speed : -speed,
+        hp: 95,
+        maxHp: 95,
+        age: 0,
+        hitFlash: 0,
+        loot
+      });
+      this._addFloatingText(this.canvas.width * 0.5, 95, `🚁 補給無人機出現！打掉搶【${loot.short}】!`, '#facc15', true);
+    }
+
+    _grantAttachment(drone) {
+      const s = this.state;
+      Game.audio.playLootPickup();
+      this._spawnExplosionParticles(drone.x, drone.y, drone.loot.color, 28);
+      if (!s.attachments[drone.loot.id]) {
+        s.attachments[drone.loot.id] = true;
+        this._addMangaSfx(drone.x, drone.y, `獲得 ${drone.loot.short}!!`, drone.loot.color, 28);
+        this._addFloatingText(drone.x, drone.y + 24, drone.loot.desc, '#ffffff', true);
+        this._updateAttachmentHud();
+      } else {
+        s.playerSp = Math.min(s.maxPlayerSp, s.playerSp + 45);
+        this._addMangaSfx(drone.x, drone.y, '⚡ 技能全滿 +45 SP!', '#22c55e', 26);
+      }
+    }
+
+    _updateAttachmentHud() {
+      const wrap = document.getElementById('attachmentBadges');
+      if (!wrap) return;
+      wrap.innerHTML = '';
+      Game.ATTACHMENTS.forEach((a) => {
+        if (this.state.attachments[a.id]) {
+          const span = document.createElement('span');
+          span.className = 'att-badge';
+          span.style.borderColor = a.color;
+          span.textContent = a.short;
+          span.title = a.desc;
+          wrap.appendChild(span);
+        }
+      });
     }
 
     _spawnExplosionParticles(x, y, color, count) {

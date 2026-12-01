@@ -54,9 +54,12 @@
         this._drawBoss(ctx, state.boss, state, uiScale);
       }
 
-      // 3. 小弟 / 親友團
+      // 3. 小弟 / 親友團 & 逃跑補給無人機
       for (const m of state.minions) {
         this._drawMinion(ctx, m, uiScale);
+      }
+      for (const d of state.lootDrones) {
+        this._drawLootDrone(ctx, d, uiScale);
       }
 
       // 4. 勇者鬥惡龍風格元素魔法彈幕 (含隻狼彈反黃金時機圈)
@@ -116,14 +119,13 @@
         this._drawParrySlash(ctx, w, h, state.parryFlashTimer, state.parrySuccessFlash);
       }
 
-      // 11. 妮姬風格前景戰術掩體 (Concrete Cover) + 第一人稱武器視角
+      // 11. 妮姬風格前景戰術掩體 + 戰術雷射瞄準線 + 第一人稱武器視角
       this._drawTacticalCover(ctx, w, h, state, uiScale);
+      this._drawAimingLaser(ctx, w, h, state);
       this._drawFirstPersonWeapon(ctx, w, h, state, uiScale);
 
-      // 12. 妮姬戰術準心與 Hit-Marker
-      if (!state.isTouchDevice) {
-        this._drawCrosshair(ctx, state);
-      }
+      // 12. 決戰時刻風格：依武器形狀客製化準心（永遠顯示不消失）
+      this._drawCrosshair(ctx, state);
 
       ctx.restore();
     }
@@ -884,56 +886,181 @@
       ctx.restore();
     }
 
+    /**
+     * 繪製逃跑型補給無人機 (射爆可獲得外掛套件)
+     */
+    _drawLootDrone(ctx, d, scale) {
+      const t = performance.now() * 0.03;
+      ctx.save();
+      ctx.translate(d.x, d.y);
+      ctx.scale(scale, scale);
+      if (d.hitFlash > 0) {
+        ctx.translate((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 6);
+      }
+
+      // 雙旋翼高速旋轉模糊盤
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.75)';
+      ctx.lineWidth = 3;
+      for (const dir of [-1, 1]) {
+        ctx.beginPath();
+        ctx.ellipse(dir * 32, -16, 16 + Math.sin(t) * 4, 4, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // 軍用無人機機身
+      ctx.fillStyle = d.hitFlash > 0 ? '#ffffff' : '#27272a';
+      ctx.strokeStyle = d.loot.color;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(-30, -14, 60, 16, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // 懸掛外掛套件補給箱
+      ctx.fillStyle = d.loot.color;
+      ctx.beginPath();
+      ctx.roundRect(-18, 4, 36, 26, 4);
+      ctx.fill();
+      ctx.strokeStyle = '#000000';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // 血條與套件標籤
+      ctx.fillStyle = '#09090b';
+      ctx.fillRect(-26, -32, 52, 6);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(-25, -31, 50 * Math.max(0, d.hp / d.maxHp), 4);
+
+      ctx.font = '900 11px "Microsoft JhengHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#000000';
+      ctx.strokeText(`🎯 ${d.loot.short}`, 0, -38);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillText(`🎯 ${d.loot.short}`, 0, -38);
+      ctx.restore();
+    }
+
+    /**
+     * 繪製戰術雷射瞄準線（安裝光學瞄準器後升級為高能紅外線）
+     */
+    _drawAimingLaser(ctx, w, h, state) {
+      if (state.currentWeapon.id === 'melee') return;
+      const hasOptic = state.attachments && state.attachments.optic;
+      const muzzleX = w * 0.72 + (state.mouseX - w * 0.5) * 0.04;
+      const muzzleY = h - 75 + state.weaponRecoil * 0.4;
+
+      ctx.save();
+      ctx.strokeStyle = hasOptic ? 'rgba(239, 68, 68, 0.52)' : 'rgba(245, 158, 11, 0.28)';
+      ctx.lineWidth = hasOptic ? 2 : 1.4;
+      if (!hasOptic) ctx.setLineDash([8, 8]);
+      ctx.beginPath();
+      ctx.moveTo(muzzleX, muzzleY);
+      ctx.lineTo(state.mouseX, state.mouseY);
+      ctx.stroke();
+
+      // 目標雷射紅點
+      ctx.fillStyle = hasOptic ? '#ef4444' : '#f59e0b';
+      ctx.beginPath();
+      ctx.arc(state.mouseX, state.mouseY, hasOptic ? 3.5 : 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     _drawCrosshair(ctx, state) {
       const x = state.mouseX;
       const y = state.mouseY;
-      const spread = 14 + state.weaponRecoil * 0.45;
-      const color = '#f59e0b';
+      const wid = state.currentWeapon.id;
+      const spread = 12 + state.weaponRecoil * 0.48;
+      const color = state.attachments && state.attachments.optic ? '#ef4444' : '#f59e0b';
 
       ctx.save();
       ctx.translate(x, y);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+      ctx.lineWidth = 2.2;
 
-      // 妮姬戰術弧形準心外框
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(0, 0, spread + 6, -0.55, 0.55);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(0, 0, spread + 6, Math.PI - 0.55, Math.PI + 0.55);
-      ctx.stroke();
+      if (wid === 'melee') {
+        // 近戰雙手：圓形拳擊衝擊圈
+        ctx.strokeStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.arc(0, 0, 16 + state.weaponRecoil * 0.3, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (wid === 'pistol') {
+        // 手槍：COD 經典三向 T 字精準準心
+        ctx.beginPath();
+        ctx.moveTo(-spread - 8, 0); ctx.lineTo(-spread + 3, 0);
+        ctx.moveTo(spread - 3, 0); ctx.lineTo(spread + 8, 0);
+        ctx.moveTo(0, spread - 3); ctx.lineTo(0, spread + 8);
+        ctx.stroke();
+      } else if (wid === 'shotgun') {
+        // 霰彈槍：COD 標誌性大圓形擴散鋼珠環 + 四向刻度
+        const r = 28 + state.weaponRecoil * 0.4;
+        ctx.strokeStyle = color;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(-r - 6, 0); ctx.lineTo(-r + 4, 0);
+        ctx.moveTo(r - 4, 0); ctx.lineTo(r + 6, 0);
+        ctx.moveTo(0, -r - 6); ctx.lineTo(0, -r + 4);
+        ctx.moveTo(0, r - 4); ctx.lineTo(0, r + 6);
+        ctx.stroke();
+      } else if (wid === 'rpg' || wid === 'grenade') {
+        // 火箭筒 / 手榴彈：COD 發射器密位測距十字 + 括號框
+        ctx.strokeStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(-24, -14); ctx.lineTo(-24, 14);
+        ctx.moveTo(24, -14); ctx.lineTo(24, 14);
+        ctx.moveTo(-16, 0); ctx.lineTo(16, 0);
+        ctx.moveTo(0, -16); ctx.lineTo(0, 22);
+        ctx.moveTo(-8, 10); ctx.lineTo(8, 10);
+        ctx.moveTo(-5, 18); ctx.lineTo(5, 18);
+        ctx.stroke();
+      } else if (wid === 'plasma') {
+        // 電漿未來武器：雙側科技 V 型翼準心
+        ctx.strokeStyle = '#22d3ee';
+        ctx.beginPath();
+        ctx.moveTo(-14, -10); ctx.lineTo(-22, 0); ctx.lineTo(-14, 10);
+        ctx.moveTo(14, -10); ctx.lineTo(22, 0); ctx.lineTo(14, 10);
+        ctx.stroke();
+      } else if (wid === 'railgun') {
+        // 軌道電磁砲：長距狙擊鏡細線＋密位點
+        ctx.strokeStyle = '#a855f7';
+        ctx.beginPath();
+        ctx.moveTo(-36, 0); ctx.lineTo(-6, 0);
+        ctx.moveTo(6, 0); ctx.lineTo(36, 0);
+        ctx.moveTo(0, -36); ctx.lineTo(0, -6);
+        ctx.moveTo(0, 6); ctx.lineTo(0, 36);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, 22, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        // 衝鋒槍 (SMG) / 突擊步槍 (Rifle)：COD 動態四向十字
+        ctx.strokeStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(-spread - 9, 0); ctx.lineTo(-spread + 2, 0);
+        ctx.moveTo(spread - 2, 0); ctx.lineTo(spread + 9, 0);
+        ctx.moveTo(0, -spread - 9); ctx.lineTo(0, -spread + 2);
+        ctx.moveTo(0, spread - 2); ctx.lineTo(0, spread + 9);
+        ctx.stroke();
+      }
 
-      // 琥珀橘十字刻度
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 2.5;
+      // 中心雷射準點
+      ctx.fillStyle = color;
       ctx.beginPath();
-      ctx.moveTo(-spread - 8, 0);
-      ctx.lineTo(-spread + 2, 0);
-      ctx.moveTo(spread - 2, 0);
-      ctx.lineTo(spread + 8, 0);
-      ctx.moveTo(0, -spread - 8);
-      ctx.lineTo(0, -spread + 2);
-      ctx.moveTo(0, spread - 2);
-      ctx.lineTo(0, spread + 8);
-      ctx.stroke();
-
-      ctx.fillStyle = '#fef08a';
-      ctx.beginPath();
-      ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
+      ctx.arc(0, 0, 3, 0, Math.PI * 2);
       ctx.fill();
 
       if (state.hitMarkerTimer > 0) {
         ctx.strokeStyle = state.hitMarkerCrit ? '#facc15' : '#ef4444';
         ctx.lineWidth = state.hitMarkerCrit ? 4 : 2.5;
         ctx.beginPath();
-        ctx.moveTo(-16, -16);
-        ctx.lineTo(-6, -6);
-        ctx.moveTo(16, -16);
-        ctx.lineTo(6, -6);
-        ctx.moveTo(-16, 16);
-        ctx.lineTo(-6, 6);
-        ctx.moveTo(16, 16);
-        ctx.lineTo(6, 6);
+        ctx.moveTo(-16, -16); ctx.lineTo(-6, -6);
+        ctx.moveTo(16, -16); ctx.lineTo(6, -6);
+        ctx.moveTo(-16, 16); ctx.lineTo(-6, 6);
+        ctx.moveTo(16, 16); ctx.lineTo(6, 6);
         ctx.stroke();
       }
 

@@ -287,6 +287,15 @@
       this._playTone({ type: 'triangle', freqStart: 880, freqEnd: 440, duration: 0.25, gain: 0.4, delay: 0.05 });
     }
 
+    /**
+     * 擊毀補給無人機獲得外掛套件音效
+     */
+    playLootPickup() {
+      this.init();
+      this._playTone({ type: 'triangle', freqStart: 587.33, freqEnd: 880, duration: 0.12, gain: 0.4 });
+      this._playTone({ type: 'sine', freqStart: 880, freqEnd: 1318.5, duration: 0.18, gain: 0.45, delay: 0.09 });
+    }
+
     playPlayerHurt() {
       this.init();
       this._playTone({ type: 'sawtooth', freqStart: 180, freqEnd: 55, duration: 0.22, gain: 0.6 });

@@ -190,4 +190,38 @@
   Game.getWeaponBySlot = function (slot) {
     return Game.WEAPONS.find((w) => w.slot === slot) || Game.WEAPONS[1];
   };
+
+  /**
+   * 決戰時刻風格 4 大戰術外掛套件（射爆補給無人機隨機取得）
+   */
+  Game.ATTACHMENTS = [
+    {
+      id: 'optic',
+      name: '光學全息瞄準鏡',
+      short: '🔭 光學鏡',
+      color: '#ef4444',
+      desc: '爆頭暴擊 +35%、散射減半、強化紅外雷射瞄準線'
+    },
+    {
+      id: 'mag',
+      name: '高壓擴容彈匣',
+      short: '🔋 擴容彈匣',
+      color: '#22c55e',
+      desc: '全武器射速 +25%、技能值自動回復 +5/秒'
+    },
+    {
+      id: 'ubgl',
+      name: '下掛式榴彈發射器',
+      short: '💣 榴彈外掛',
+      color: '#f97316',
+      desc: '每射擊 4 次自動免費附掛發射一顆迷你爆破榴彈'
+    },
+    {
+      id: 'stock',
+      name: '重型戰術槍托',
+      short: '🦾 戰術槍托',
+      color: '#38bdf8',
+      desc: '後座力與螢幕震動降低 50%，彈道極致穩定'
+    }
+  ];
 })(window);
