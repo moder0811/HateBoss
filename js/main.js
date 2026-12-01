@@ -22,9 +22,14 @@
       this.state = {
         playerHp: 100,
         maxPlayerHp: 100,
+        coverHp: 100,
+        maxCoverHp: 100,
+        inCover: true,
         playerSp: 100,
         maxPlayerSp: 100,
         spRegenPerSec: 12,
+        charging: false,
+        chargeRatio: 0,
         dodgeOffset: 0,
         dodgeTarget: 0,
         playerHurtFlash: 0,
@@ -53,6 +58,8 @@
 
         boss: null,
         minions: [],
+        redCircles: [],
+        redCircleTimer: 0,
         lootDrones: [],
         droneSpawnTimer: 6.5,
         attachments: { optic: false, mag: false, ubgl: false, stock: false },
@@ -150,10 +157,20 @@
         e.preventDefault();
         if (!this.running || this.wheelOpen) return;
         this.state.mouseDown = true;
-        this._tryFire();
+        if (this.state.currentWeapon.chargeable) {
+          this.state.charging = true;
+          this.state.chargeRatio = 0;
+        } else {
+          this._tryFire();
+        }
       };
       const stopFire = () => {
+        if (this.state.charging) {
+          this._releaseChargedFire();
+        }
         this.state.mouseDown = false;
+        this.state.charging = false;
+        this.state.chargeRatio = 0;
       };
       fireBtn.addEventListener('mousedown', startFire);
       fireBtn.addEventListener('touchstart', startFire, { passive: false });
@@ -175,7 +192,12 @@
         if (!this.running || this.wheelOpen) return;
         if (e.button === 0) {
           this.state.mouseDown = true;
-          this._tryFire();
+          if (this.state.currentWeapon.chargeable) {
+            this.state.charging = true;
+            this.state.chargeRatio = 0;
+          } else {
+            this._tryFire();
+          }
         } else if (e.button === 2) {
           this._triggerParry();
         }
@@ -183,7 +205,12 @@
 
       this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
       global.addEventListener('mouseup', () => {
+        if (this.state.charging) {
+          this._releaseChargedFire();
+        }
         this.state.mouseDown = false;
+        this.state.charging = false;
+        this.state.chargeRatio = 0;
       });
 
       // 手遊雙指分離：畫布滑動採「相對觸控板瞄準」，手指放下方或側邊滑動即可移動準心，絕不遮擋頭目！
@@ -383,6 +410,10 @@
       s.mouseX = this.canvas.width * 0.5;
       s.mouseY = this.canvas.height * 0.42;
       s.playerHp = s.maxPlayerHp;
+      s.coverHp = s.maxCoverHp;
+      s.inCover = true;
+      s.charging = false;
+      s.chargeRatio = 0;
       s.playerSp = s.maxPlayerSp;
       s.dodgeOffset = 0;
       s.dodgeTarget = 0;
@@ -394,6 +425,8 @@
       s.combo = 0;
       s.comboTimer = 0;
       s.minions = [];
+      s.redCircles = [];
+      s.redCircleTimer = 0;
       s.lootDrones = [];
       s.droneSpawnTimer = 5.5;
       s.attachments = { optic: false, mag: false, ubgl: false, stock: false };
@@ -520,7 +553,13 @@
     _update(dt, now) {
       const s = this.state;
 
-      if (s.mouseDown && s.currentWeapon.auto) {
+      // 妮姬核心掩體機制：不按開火／蓄力時自動蹲回掩體躲子彈！
+      s.inCover = !s.mouseDown && !s.charging && s.coverHp > 0;
+
+      if (s.charging && s.currentWeapon.chargeable) {
+        const cTime = (s.currentWeapon.chargeTimeMs || 700) / 1000;
+        s.chargeRatio = Math.min(1, s.chargeRatio + dt / cTime);
+      } else if (s.mouseDown && s.currentWeapon.auto) {
         this._tryFire();
       }
 
@@ -575,7 +614,7 @@
         boss.hitFlash = Math.max(0, boss.hitFlash - dt * 6);
         boss.speechTimer = Math.max(0, boss.speechTimer - dt);
 
-        const hpRatio = boss.hp / boss.maxHp;
+        // 70% / 35% 變身時同時觸發妮姬紅圈弱點打斷機制
         if (!s.summonedStage1 && hpRatio <= 0.66) {
           s.summonedStage1 = true;
           boss.phase = 2;
@@ -587,6 +626,7 @@
           this._spawnExplosionParticles(boss.x, boss.y, '#f59e0b', 30);
           this._addMangaSfx(boss.x, boss.y - 90, 'PHASE 2 覺醒!!', '#f59e0b', 32);
           this._summonMinions(boss, 2);
+          this._spawnRedCircles(2);
         }
         if (!s.summonedStage2 && hpRatio <= 0.34) {
           s.summonedStage2 = true;
@@ -600,6 +640,36 @@
           this._spawnExplosionParticles(boss.x, boss.y, '#e11d48', 42);
           this._addMangaSfx(boss.x, boss.y - 95, 'FINAL FORM 魔王降臨!!', '#e11d48', 34);
           this._summonMinions(boss, 3);
+          this._spawnRedCircles(3);
+        }
+      }
+
+      // 妮姬紅圈弱點倒數打斷判定
+      if (s.redCircles.length > 0) {
+        s.redCircleTimer -= dt;
+        for (let i = s.redCircles.length - 1; i >= 0; i--) {
+          if (s.redCircles[i].hp <= 0) {
+            this._spawnExplosionParticles(s.redCircles[i].x, s.redCircles[i].y, '#ef4444', 18);
+            s.redCircles.splice(i, 1);
+          }
+        }
+        if (s.redCircles.length === 0) {
+          // 全部紅圈擊破 -> 打斷大招 + Boss 破防！
+          if (boss) {
+            boss.staggerTimer = 2.0;
+            Game.audio.playStagger();
+            this._damageBoss(220, boss.x, boss.y - 40, true, '#facc15');
+            this._addMangaSfx(boss.x, boss.y - 80, 'INTERRUPTED!! 弱點擊破!!', '#22c55e', 30);
+          }
+        } else if (s.redCircleTimer <= 0) {
+          // 沒打完 -> 貫穿掩體全體重擊！
+          s.redCircles = [];
+          s.playerHp = Math.max(0, s.playerHp - 24);
+          s.playerHurtFlash = 1;
+          s.shake = Math.max(s.shake, 26);
+          Game.audio.playExplosion();
+          this._addMangaSfx(this.canvas.width * 0.5, this.canvas.height * 0.5, '大招貫穿掩體!! -24 HP', '#e11d48', 30);
+          if (s.playerHp <= 0) this._finishGame(false);
         }
       }
 
@@ -652,6 +722,11 @@
           const dodged = Math.abs(s.dodgeOffset) > 45;
           if (dodged) {
             this._addFloatingText(this.canvas.width * 0.5, this.canvas.height * 0.65, '💨 閃避成功!', '#4ade80', false);
+          } else if (s.inCover && s.coverHp > 0) {
+            s.coverHp = Math.max(0, s.coverHp - ep.spell.damage);
+            s.shake = Math.max(s.shake, 6);
+            Game.audio.playShieldBlock();
+            this._addFloatingText(this.canvas.width * 0.5, this.canvas.height * 0.78, `🧱 掩體抵擋 (-${ep.spell.damage})`, '#d6d3d1', false);
           } else {
             s.playerHp = Math.max(0, s.playerHp - ep.spell.damage);
             s.playerHurtFlash = 1;
@@ -723,13 +798,18 @@
       }
     }
 
-    _tryFire() {
+    _releaseChargedFire() {
+      const chargeMult = 0.65 + this.state.chargeRatio * 1.15; // 最高 1.8x 蓄力傷害！
+      this._tryFire(chargeMult);
+    }
+
+    _tryFire(chargeMult = 1) {
       const now = performance.now();
       const s = this.state;
       const w = s.currentWeapon;
 
       const fireRate = w.fireRateMs * (s.attachments.mag ? 0.75 : 1);
-      if (now - s.lastFireTime < fireRate) return;
+      if (!w.chargeable && now - s.lastFireTime < fireRate) return;
       if (w.spCost > 0 && s.playerSp < w.spCost) {
         Game.audio.playNoEnergy();
         this._addFloatingText(s.mouseX, s.mouseY - 25, '⚡ 技能值不足！', '#facc15', false);
@@ -783,7 +863,7 @@
           targetY: s.mouseY,
           progress: 0,
           duration: w.id === 'rpg' ? 0.24 : 0.42,
-          damage: w.damage,
+          damage: Math.round(w.damage * chargeMult),
           aoeRadius: w.aoeRadius
         });
         return;
@@ -809,7 +889,7 @@
       for (let i = 0; i < w.pellets; i++) {
         const hitX = s.mouseX + (Math.random() - 0.5) * w.spread * spreadMult;
         const hitY = s.mouseY + (Math.random() - 0.5) * w.spread * spreadMult;
-        const result = this._checkPointHit(hitX, hitY, w);
+        const result = this._checkPointHit(hitX, hitY, w, chargeMult);
         if (result.hit) {
           anyHit = true;
           if (result.crit) anyCrit = true;
@@ -829,11 +909,22 @@
       }
     }
 
-    _checkPointHit(hx, hy, weapon) {
+    _checkPointHit(hx, hy, weapon, chargeMult = 1) {
       const s = this.state;
       const sc = s.uiScale;
       let hit = false;
       let crit = false;
+
+      // 0. 妮姬紅圈弱點判定 (優先)
+      for (const rc of s.redCircles) {
+        if (Math.hypot(hx - rc.x, hy - rc.y) <= rc.radius * sc + 12) {
+          const dmg = Math.round(weapon.damage * chargeMult);
+          rc.hp -= dmg;
+          this._spawnExplosionParticles(hx, hy, '#ef4444', 10);
+          this._addFloatingText(hx, hy - 14, `🎯 -${dmg}`, '#fca5a5', true);
+          return { hit: true, crit: true };
+        }
+      }
 
       // 1. 武器打掉勇者鬥惡龍魔法球
       for (let i = s.enemyProjectiles.length - 1; i >= 0; i--) {
@@ -882,13 +973,13 @@
 
         if (distHead <= boss.headRadius * sc) {
           const critMult = s.attachments.optic ? 2.15 : 1.65;
-          const dmg = Math.round(weapon.damage * critMult);
+          const dmg = Math.round(weapon.damage * critMult * chargeMult);
           this._damageBoss(dmg, hx, hy, true, weapon.color);
           if (weapon.id === 'melee') this._addMangaSfx(hx, hy - 35, '啪!! SLAP!!', '#fde047', 26);
           hit = true;
           crit = true;
         } else if (inBody) {
-          const dmg = Math.round(weapon.damage);
+          const dmg = Math.round(weapon.damage * chargeMult);
           this._damageBoss(dmg, hx, hy, false, weapon.color);
           hit = true;
         }
@@ -1010,6 +1101,25 @@
       }
     }
 
+    _spawnRedCircles(count) {
+      const boss = this.state.boss;
+      if (!boss) return;
+      this.state.redCircles = [];
+      this.state.redCircleTimer = 4.2;
+      Game.audio.playSummonAlert();
+      this._addFloatingText(this.canvas.width * 0.5, 130, '⚠️ 擊破所有紅圈打斷 Boss 大招！', '#ef4444', true);
+      for (let i = 0; i < count; i++) {
+        const ang = (i / count) * Math.PI * 2 - Math.PI / 2;
+        this.state.redCircles.push({
+          x: boss.x + Math.cos(ang) * 95,
+          y: boss.y - 25 + Math.sin(ang) * 75,
+          radius: 30,
+          hp: 110,
+          maxHp: 110
+        });
+      }
+    }
+
     _spawnLootDrone() {
       const fromLeft = Math.random() < 0.5;
       const missing = Game.ATTACHMENTS.filter((a) => !this.state.attachments[a.id]);
@@ -1100,6 +1210,8 @@
       const s = this.state;
       document.getElementById('playerHpFill').style.width = `${(s.playerHp / s.maxPlayerHp) * 100}%`;
       document.getElementById('playerHpText').textContent = `${Math.ceil(s.playerHp)}`;
+      document.getElementById('coverHpFill').style.width = `${(s.coverHp / s.maxCoverHp) * 100}%`;
+      document.getElementById('coverHpText').textContent = s.inCover ? `🛡️ ${Math.ceil(s.coverHp)}` : `${Math.ceil(s.coverHp)}`;
       document.getElementById('playerSpFill').style.width = `${(s.playerSp / s.maxPlayerSp) * 100}%`;
       document.getElementById('playerSpText').textContent = `${Math.floor(s.playerSp)}`;
 

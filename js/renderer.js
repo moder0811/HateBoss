@@ -20,6 +20,13 @@
       };
       this.bgImage.src = 'assets/bg_battlefield.jpg';
 
+      this.bossSprite = new Image();
+      this.bossSpriteLoaded = false;
+      this.bossSprite.onload = () => {
+        this.bossSpriteLoaded = true;
+      };
+      this.bossSprite.src = 'assets/boss_mecha_body.png';
+
       // 戰場飄浮火星與硝煙灰燼
       this.embers = Array.from({ length: 34 }, () => ({
         x: Math.random(),
@@ -54,12 +61,15 @@
         this._drawBoss(ctx, state.boss, state, uiScale);
       }
 
-      // 3. 小弟 / 親友團 & 逃跑補給無人機
+      // 3. 小弟 / 親友團 & 逃跑補給無人機 & 妮姬紅圈弱點
       for (const m of state.minions) {
         this._drawMinion(ctx, m, uiScale);
       }
       for (const d of state.lootDrones) {
         this._drawLootDrone(ctx, d, uiScale);
+      }
+      if (state.redCircles && state.redCircles.length > 0) {
+        this._drawRedCircles(ctx, state.redCircles, state.redCircleTimer, uiScale);
       }
 
       // 4. 勇者鬥惡龍風格元素魔法彈幕 (含隻狼彈反黃金時機圈)
@@ -119,10 +129,12 @@
         this._drawParrySlash(ctx, w, h, state.parryFlashTimer, state.parrySuccessFlash);
       }
 
-      // 11. 妮姬風格前景戰術掩體 + 戰術雷射瞄準線 + 第一人稱武器視角
-      this._drawTacticalCover(ctx, w, h, state, uiScale);
-      this._drawAimingLaser(ctx, w, h, state);
+      // 11. 妮姬風格前景戰術掩體 + 戰術雷射瞄準線 + 第一人稱武器視角（放手自動蹲回掩體）
+      if (!state.inCover) {
+        this._drawAimingLaser(ctx, w, h, state);
+      }
       this._drawFirstPersonWeapon(ctx, w, h, state, uiScale);
+      this._drawTacticalCover(ctx, w, h, state, uiScale);
 
       // 12. 決戰時刻風格：依武器形狀客製化準心（永遠顯示不消失）
       this._drawCrosshair(ctx, state);
@@ -273,9 +285,20 @@
         this._drawBossTransformationAura(ctx, boss, phase, t);
       }
 
-      // 動態呼吸擺動雙臂
-      const armSwing = Math.sin(t * 1.4) * 0.12;
-      this._drawBossArms(ctx, boss, phase, armSwing);
+      if (this.bossSpriteLoaded) {
+        // 使用去背精細機甲職場魔王立繪＋動態呼吸縮放
+        const breathe = 1 + Math.sin(t * 1.4) * 0.018;
+        const sprW = 205;
+        const sprH = 295;
+        ctx.save();
+        ctx.scale(breathe, 2 - breathe * 0.99);
+        ctx.drawImage(this.bossSprite, -sprW / 2, -60, sprW, sprH);
+        ctx.restore();
+      } else {
+        // 備援向量關節骨架
+        const armSwing = Math.sin(t * 1.4) * 0.12;
+        this._drawBossArms(ctx, boss, phase, armSwing);
+      }
 
       // 立體修身西裝 / 魔王戰袍 (含漸層光影與翻領，非平面矩形)
       const bodyGrad = ctx.createLinearGradient(-64, 15, 64, 145);
@@ -790,17 +813,18 @@
       const swayY = (state.mouseY - h * 0.5) * 0.03;
       const bob = Math.sin(performance.now() * 0.005) * 4;
       const recoil = state.weaponRecoil;
+      const coverDrop = state.inCover ? 72 * uiScale : 0;
 
       ctx.save();
 
       if (weapon.id === 'melee') {
         const leftPunch = state.meleeSide === 0 ? recoil * 2.1 : 0;
         const rightPunch = state.meleeSide === 1 ? recoil * 2.1 : 0;
-        this._drawHandFist(ctx, w * 0.25 + swayX, h - 24 + bob - leftPunch, -0.2, false, uiScale);
-        this._drawHandFist(ctx, w * 0.75 + swayX, h - 20 + bob - rightPunch, 0.25, true, uiScale);
+        this._drawHandFist(ctx, w * 0.25 + swayX, h - 24 + bob + coverDrop - leftPunch, -0.2, false, uiScale);
+        this._drawHandFist(ctx, w * 0.75 + swayX, h - 20 + bob + coverDrop - rightPunch, 0.25, true, uiScale);
       } else {
         const baseX = w * 0.72 + swayX + recoil * 0.35;
-        const baseY = h - 10 + swayY + bob + recoil * 0.9;
+        const baseY = h - 10 + swayY + bob + coverDrop + recoil * 0.9;
         const aimAngle = Math.atan2(state.mouseY - baseY, state.mouseX - baseX) + Math.PI * 0.5;
 
         ctx.translate(baseX, baseY);
@@ -884,6 +908,40 @@
       ctx.fill();
       ctx.stroke();
       ctx.restore();
+    }
+
+    /**
+     * 繪製妮姬紅圈弱點打斷目標 (Red Interception Circles)
+     */
+    _drawRedCircles(ctx, circles, timer, scale) {
+      const timeRatio = Math.max(0, Math.min(1, timer / 4.2));
+      for (const rc of circles) {
+        ctx.save();
+        ctx.translate(rc.x, rc.y);
+        ctx.scale(scale, scale);
+
+        // 外層倒數縮小警戒圈
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, rc.radius + timeRatio * 22, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 紅圈核心靶心
+        ctx.fillStyle = 'rgba(225, 29, 72, 0.35)';
+        ctx.beginPath();
+        ctx.arc(0, 0, rc.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        ctx.font = '900 12px "Microsoft JhengHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText('打斷!', 0, 4);
+        ctx.restore();
+      }
     }
 
     /**
@@ -1072,6 +1130,25 @@
       ctx.beginPath();
       ctx.arc(0, 0, 3, 0, Math.PI * 2);
       ctx.fill();
+
+      // 妮姬重武器蓄力進度弧條 (按住蓄力 0% -> 100% 放開轟爆)
+      if (state.charging && state.currentWeapon.chargeable) {
+        const pct = Math.round(state.chargeRatio * 100);
+        ctx.strokeStyle = pct >= 100 ? '#facc15' : '#f97316';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 38, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * state.chargeRatio);
+        ctx.stroke();
+
+        ctx.font = '900 12px "Microsoft JhengHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = pct >= 100 ? '#fef08a' : '#ffffff';
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 3;
+        const lbl = pct >= 100 ? '🔥 100% FULL!' : `${pct}%`;
+        ctx.strokeText(lbl, 0, 54);
+        ctx.fillText(lbl, 0, 54);
+      }
 
       if (state.hitMarkerTimer > 0) {
         ctx.strokeStyle = state.hitMarkerCrit ? '#facc15' : '#ef4444';

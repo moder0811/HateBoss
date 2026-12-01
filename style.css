@@ -99,6 +99,7 @@ body, html {
 
 .boss-fill { background: linear-gradient(90deg, #e11d48, #f59e0b); }
 .hp-fill { background: linear-gradient(90deg, #16a34a, #84cc16); }
+.cover-fill { background: linear-gradient(90deg, #78716c, #d6d3d1); }
 .sp-fill { background: linear-gradient(90deg, #ea580c, #facc15); }
 
 .hud-actions {
