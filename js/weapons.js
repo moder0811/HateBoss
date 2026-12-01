@@ -191,6 +191,23 @@
     }
   ];
 
+  Game.WEAPON_SVGS = {
+    melee: '<path d="M5 14h10v5H5zM7 14V9h2v5M10 14V7h2v7M13 14V9h2v5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+    pistol: '<path d="M3 8h15l2 3h-6l-1 3H9l-1 6H5l1.5-9H3z" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/>',
+    smg: '<path d="M2 9h14v4H11l-1 6H7l1-6H5v4H2zM16 10h5v2h-5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/>',
+    shotgun: '<path d="M2 10h19v2.5H13l-2 4.5H7l2-4.5H2zM6 12.5h5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/>',
+    rifle: '<path d="M2 10h16l3 1v2h-3l-2 1v5h-3v-5H8l-2 4H3l2-5H2z" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/>',
+    grenade: '<circle cx="12" cy="14" r="6" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M10 8V5h4v3M14 5l3 2" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/>',
+    rpg: '<path d="M3 10h14l4 2-4 2H3zM8 14v4M13 14v3" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/>',
+    plasma: '<path d="M2 11h13l4-2v6l-4-2H2zM19 12h3M7 8v8" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+    railgun: '<path d="M2 10h19M2 14h19M5 8v8M11 8v8" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/>'
+  };
+
+  Game.getWeaponSvg = function (id, size = 18) {
+    const inner = Game.WEAPON_SVGS[id] || Game.WEAPON_SVGS.pistol;
+    return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true">${inner}</svg>`;
+  };
+
   Game.getWeaponBySlot = function (slot) {
     return Game.WEAPONS.find((w) => w.slot === slot) || Game.WEAPONS[1];
   };

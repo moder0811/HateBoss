@@ -136,12 +136,12 @@
 
       document.getElementById('bgmBtn').addEventListener('click', () => {
         const on = Game.audio.toggleBGM();
-        document.getElementById('bgmBtn').textContent = on ? '🎵' : '🔇🎵';
+        document.getElementById('bgmBtn').classList.toggle('is-muted', !on);
       });
 
       document.getElementById('muteBtn').addEventListener('click', () => {
         Game.audio.muted = !Game.audio.muted;
-        document.getElementById('muteBtn').textContent = Game.audio.muted ? '🔇' : '🔊';
+        document.getElementById('muteBtn').classList.toggle('is-muted', Game.audio.muted);
       });
 
       document.getElementById('wheelToggleBtn').addEventListener('click', () => this._toggleWheel());
@@ -150,33 +150,6 @@
         e.preventDefault();
         this._triggerParry();
       }, { passive: false });
-
-      // 獨立連射開火鈕 (按住連續射出，手機手指不遮擋頭目)
-      const fireBtn = document.getElementById('fireBtn');
-      const startFire = (e) => {
-        e.preventDefault();
-        if (!this.running || this.wheelOpen) return;
-        this.state.mouseDown = true;
-        if (this.state.currentWeapon.chargeable) {
-          this.state.charging = true;
-          this.state.chargeRatio = 0;
-        } else {
-          this._tryFire();
-        }
-      };
-      const stopFire = () => {
-        if (this.state.charging) {
-          this._releaseChargedFire();
-        }
-        this.state.mouseDown = false;
-        this.state.charging = false;
-        this.state.chargeRatio = 0;
-      };
-      fireBtn.addEventListener('mousedown', startFire);
-      fireBtn.addEventListener('touchstart', startFire, { passive: false });
-      fireBtn.addEventListener('mouseup', stopFire);
-      fireBtn.addEventListener('touchend', stopFire);
-      fireBtn.addEventListener('touchcancel', stopFire);
 
       this._buildRadialWheel();
 
@@ -213,35 +186,43 @@
         this.state.chargeRatio = 0;
       });
 
-      // 手遊雙指分離：畫布滑動採「相對觸控板瞄準」，手指放下方或側邊滑動即可移動準心，絕不遮擋頭目！
-      let lastTouchX = null;
-      let lastTouchY = null;
+      // 妮姬正統單指流：按住螢幕滑動＝瞄準（準心固定在手指上方 95px 不遮頭目）＋自動開火／蓄力；放手＝瞬間蹲回掩體！
       this.canvas.addEventListener('touchstart', (e) => {
         if (!this.running || this.wheelOpen) return;
         e.preventDefault();
         this.state.isTouchDevice = true;
         const touch = e.touches[0];
-        lastTouchX = touch.clientX;
-        lastTouchY = touch.clientY;
+        const rect = this.canvas.getBoundingClientRect();
+        this.state.mouseX = Math.max(20, Math.min(this.canvas.width - 20, touch.clientX - rect.left));
+        this.state.mouseY = Math.max(40, Math.min(this.canvas.height - 60, touch.clientY - rect.top - 95));
+        this.state.mouseDown = true;
+        if (this.state.currentWeapon.chargeable) {
+          this.state.charging = true;
+          this.state.chargeRatio = 0;
+        } else {
+          this._tryFire();
+        }
       }, { passive: false });
 
       this.canvas.addEventListener('touchmove', (e) => {
-        if (!this.running || this.wheelOpen || lastTouchX === null) return;
+        if (!this.running || this.wheelOpen) return;
         e.preventDefault();
         const touch = e.touches[0];
-        const dx = (touch.clientX - lastTouchX) * 1.45;
-        const dy = (touch.clientY - lastTouchY) * 1.45;
-        lastTouchX = touch.clientX;
-        lastTouchY = touch.clientY;
-
-        this.state.mouseX = Math.max(20, Math.min(this.canvas.width - 20, this.state.mouseX + dx));
-        this.state.mouseY = Math.max(20, Math.min(this.canvas.height - 20, this.state.mouseY + dy));
+        const rect = this.canvas.getBoundingClientRect();
+        this.state.mouseX = Math.max(20, Math.min(this.canvas.width - 20, touch.clientX - rect.left));
+        this.state.mouseY = Math.max(40, Math.min(this.canvas.height - 60, touch.clientY - rect.top - 95));
       }, { passive: false });
 
-      this.canvas.addEventListener('touchend', () => {
-        lastTouchX = null;
-        lastTouchY = null;
-      });
+      const endTouchFire = () => {
+        if (this.state.charging) {
+          this._releaseChargedFire();
+        }
+        this.state.mouseDown = false;
+        this.state.charging = false;
+        this.state.chargeRatio = 0;
+      };
+      this.canvas.addEventListener('touchend', endTouchFire);
+      this.canvas.addEventListener('touchcancel', endTouchFire);
 
       // 滾輪切槍
       this.canvas.addEventListener('wheel', (e) => {
@@ -336,11 +317,10 @@
         const ix = cx + iconR * Math.cos(midA);
         const iy = cy + iconR * Math.sin(midA);
 
-        const iconText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-        iconText.setAttribute('x', ix);
-        iconText.setAttribute('y', iy - 4);
-        iconText.setAttribute('class', 'radial-icon');
-        iconText.textContent = w.icon;
+        const iconGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        iconGroup.setAttribute('transform', `translate(${ix - 11}, ${iy - 20}) scale(0.92)`);
+        iconGroup.setAttribute('class', 'radial-svg-icon');
+        iconGroup.innerHTML = Game.WEAPON_SVGS[w.id] || Game.WEAPON_SVGS.pistol;
 
         const labelText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
         labelText.setAttribute('x', ix);
@@ -349,11 +329,11 @@
         labelText.textContent = w.shortName;
 
         g.appendChild(path);
-        g.appendChild(iconText);
+        g.appendChild(iconGroup);
         g.appendChild(labelText);
 
         const previewFn = () => {
-          hubName.textContent = `${w.icon} ${w.name}`;
+          hubName.textContent = w.name;
           hubDesc.textContent = `${w.category}${w.spCost > 0 ? ` ・ 耗能 ${w.spCost}` : ' ・ 零消耗'}`;
         };
 
@@ -374,7 +354,7 @@
       if (this.wheelOpen) {
         this.state.mouseDown = false;
         const w = this.state.currentWeapon;
-        document.getElementById('wheelHubName').textContent = `${w.icon} ${w.name}`;
+        document.getElementById('wheelHubName').textContent = w.name;
         document.getElementById('wheelHubDesc').textContent = `${w.category}${w.spCost > 0 ? ` ・ 耗能 ${w.spCost}` : ' ・ 零消耗'}`;
         document.querySelectorAll('.radial-slice').forEach((el) => {
           el.classList.toggle('active', parseInt(el.dataset.slot, 10) === w.slot);
@@ -386,7 +366,7 @@
       const weapon = Game.getWeaponBySlot(slot);
       this.state.currentWeapon = weapon;
       Game.audio.playSwitch();
-      document.getElementById('wheelToggleBtn').innerHTML = `${weapon.icon} <span>${weapon.shortName}</span> <small>[Q]</small>`;
+      document.getElementById('wheelToggleBtn').innerHTML = `${Game.getWeaponSvg(weapon.id, 17)} <span>${weapon.shortName}</span> <small>[Q]</small>`;
     }
 
     showSetupModal() {
@@ -559,7 +539,7 @@
       if (s.charging && s.currentWeapon.chargeable) {
         const cTime = (s.currentWeapon.chargeTimeMs || 700) / 1000;
         s.chargeRatio = Math.min(1, s.chargeRatio + dt / cTime);
-      } else if (s.mouseDown && s.currentWeapon.auto) {
+      } else if (s.mouseDown && !s.currentWeapon.chargeable) {
         this._tryFire();
       }
 

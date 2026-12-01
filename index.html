@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>StressBuster FPS v2.9 — 社畜壓力爆破射擊</title>
-  <link rel="stylesheet" href="style.css?v=20261201_v29" />
+  <title>STRESS BUSTER v3.0 — 社畜壓力爆破射擊</title>
+  <link rel="stylesheet" href="style.css?v=20261201_v30" />
 </head>
 <body>
   <div id="stageContainer">
     <canvas id="gameCanvas"></canvas>
 
-    <!-- 妮姬戰術警戒頂部 HUD -->
+    <!-- 現代簡約戰術頂部 HUD -->
     <div class="top-hud">
       <div class="boss-bar-wrap">
         <div class="boss-bar-header">
@@ -22,20 +22,24 @@
         </div>
       </div>
       <div class="hud-actions">
-        <button id="bgmBtn" class="hud-btn" title="切換動感配樂">🎵</button>
-        <button id="muteBtn" class="hud-btn" title="靜音">🔊</button>
+        <button id="bgmBtn" class="hud-btn" title="背景音樂">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+        </button>
+        <button id="muteBtn" class="hud-btn" title="音效開關">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+        </button>
       </div>
     </div>
 
-    <div id="comboBadge" class="combo-badge hidden">2 COMBO!</div>
+    <div id="comboBadge" class="combo-badge hidden">2 COMBO</div>
     <div id="attachmentBadges" class="attachment-badges"></div>
 
-    <!-- 手遊雙指分離 HUD：左下狀態條 + 右下武器/彈反/連射開火鈕 -->
+    <!-- 妮姬單指流極簡底部 HUD：左下狀態條 + 右下武器/彈反 -->
     <div class="bottom-hud">
       <div class="player-stats">
         <div class="stat-row">
           <div class="stat-label">
-            <span>❤️ HP</span>
+            <span>HP</span>
             <span id="playerHpText">100</span>
           </div>
           <div class="bar-track">
@@ -44,7 +48,7 @@
         </div>
         <div class="stat-row">
           <div class="stat-label">
-            <span>🧱 掩體</span>
+            <span>COVER</span>
             <span id="coverHpText">100</span>
           </div>
           <div class="bar-track">
@@ -53,7 +57,7 @@
         </div>
         <div class="stat-row">
           <div class="stat-label">
-            <span>⚡ SP</span>
+            <span>SP</span>
             <span id="playerSpText">100</span>
           </div>
           <div class="bar-track">
@@ -63,27 +67,35 @@
       </div>
 
       <div class="bottom-actions">
-        <button id="wheelToggleBtn" class="wheel-pill-btn">🔫 <span>戰術手槍</span> <small>[Q]</small></button>
-        <button id="parryBtn" class="parry-btn" title="彈反魔法 (Space / 右鍵)">⚔️ 彈反</button>
-        <button id="fireBtn" class="fire-btn" title="按住連射 (滑鼠左鍵)">🔥 開火</button>
+        <button id="wheelToggleBtn" class="wheel-pill-btn">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 8h15l2 3h-6l-1 3H9l-1 6H5l1.5-9H3z"/></svg>
+          <span>戰術手槍</span> <small>[Q]</small>
+        </button>
+        <button id="parryBtn" class="parry-btn" title="彈反魔法 (Space / 右鍵)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14.5 17.5L3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2"/></svg>
+          <span>彈反</span>
+        </button>
       </div>
     </div>
   </div>
 
-  <!-- 精簡戰術開局首頁（手機零折行、實景底圖） -->
+  <!-- 現代簡約戰術開局首頁 -->
   <div id="setupModal" class="modal title-backdrop">
     <div class="modal-card setup-card">
       <div class="title-header">
-        <span class="title-badge">OPERATION // STRESS BUSTER v2.9</span>
+        <span class="title-badge">OPERATION // STRESS BUSTER v3.0</span>
         <h1>社畜壓力爆破射擊</h1>
-        <p class="title-sub">照片僅留本機｜滑動螢幕瞄準・按住開火連射・黃金圈彈反</p>
+        <p class="title-sub">照片僅留本機｜按住滑動即瞄準連射・放手自動蹲掩體</p>
       </div>
 
       <div class="setup-compact">
         <div class="face-preview-box">
           <img id="facePreview" alt="目標頭像" />
           <div class="upload-row">
-            <label for="photoUpload" class="upload-pill-btn">📷 上傳照片</label>
+            <label for="photoUpload" class="upload-pill-btn">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              上傳照片
+            </label>
             <input id="photoUpload" type="file" accept="image/*" hidden />
             <button id="clearPhotoBtn" type="button" class="secondary-btn">重設</button>
           </div>
@@ -92,11 +104,11 @@
         <div class="setup-fields">
           <label class="field-label">選擇討厭的目標（三階變身）：</label>
           <div class="persona-grid">
-            <button type="button" class="persona-btn active" data-persona="boss">👔 慣老闆</button>
-            <button type="button" class="persona-btn" data-persona="ceo">💰 小氣CEO</button>
-            <button type="button" class="persona-btn" data-persona="hr">📛 扣薪HR</button>
-            <button type="button" class="persona-btn" data-persona="colleague">🐍 小報告</button>
-            <button type="button" class="persona-btn" data-persona="girlfriend">💢 傲嬌女友</button>
+            <button type="button" class="persona-btn active" data-persona="boss">慣老闆</button>
+            <button type="button" class="persona-btn" data-persona="ceo">小氣 CEO</button>
+            <button type="button" class="persona-btn" data-persona="hr">扣薪 HR</button>
+            <button type="button" class="persona-btn" data-persona="colleague">小報告同事</button>
+            <button type="button" class="persona-btn" data-persona="girlfriend">傲嬌女友</button>
           </div>
 
           <label class="field-label" for="enemyNameInput">目標稱呼：</label>
@@ -104,18 +116,18 @@
         </div>
       </div>
 
-      <button id="startBtn" class="primary-btn">🚀 拔槍開戰</button>
+      <button id="startBtn" class="primary-btn">拔槍開戰 / DEPLOY</button>
     </div>
   </div>
 
-  <!-- GTA6 風格時停環狀武器輪盤 -->
+  <!-- 環狀武器輪盤 -->
   <div id="weaponWheelModal" class="modal wheel-backdrop hidden">
     <div class="radial-wheel-wrap">
       <svg id="radialWheelSvg" class="radial-svg" viewBox="0 0 400 400"></svg>
       <div class="radial-hub">
-        <div id="wheelHubName" class="hub-title">🔫 戰術沙鷹手槍</div>
+        <div id="wheelHubName" class="hub-title">戰術沙鷹手槍</div>
         <div id="wheelHubDesc" class="hub-desc">手槍 ・ 零消耗</div>
-        <div class="hub-hint">⏸ 時間暫停中<br>點擊切換武器</div>
+        <div class="hub-hint">時間暫停中<br>點擊切換武器</div>
       </div>
     </div>
   </div>
@@ -123,19 +135,19 @@
   <!-- 結算彈窗 -->
   <div id="resultModal" class="modal hidden">
     <div class="modal-card">
-      <h2 id="resultTitle">🎉 大獲全勝！</h2>
+      <h2 id="resultTitle">MISSION COMPLETE</h2>
       <div id="resultStats" class="result-stats"></div>
       <div class="result-actions">
-        <button id="restartBtn" class="primary-btn">🔄 再射一場</button>
-        <button id="backMenuBtn" class="secondary-btn" style="min-width:120px;">⚙️ 換目標</button>
+        <button id="restartBtn" class="primary-btn">再戰一場</button>
+        <button id="backMenuBtn" class="secondary-btn" style="min-width:110px;">更換目標</button>
       </div>
     </div>
   </div>
 
-  <script src="js/audio.js?v=20261201_v29"></script>
-  <script src="js/weapons.js?v=20261201_v29"></script>
-  <script src="js/entities.js?v=20261201_v29"></script>
-  <script src="js/renderer.js?v=20261201_v29"></script>
-  <script src="js/main.js?v=20261201_v29"></script>
+  <script src="js/audio.js?v=20261201_v30"></script>
+  <script src="js/weapons.js?v=20261201_v30"></script>
+  <script src="js/entities.js?v=20261201_v30"></script>
+  <script src="js/renderer.js?v=20261201_v30"></script>
+  <script src="js/main.js?v=20261201_v30"></script>
 </body>
 </html>
