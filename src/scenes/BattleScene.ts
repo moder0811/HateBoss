@@ -792,7 +792,8 @@ export class BattleScene extends Phaser.Scene {
         this.reloadTimer = this.currentWeapon.reloadSec;
         this.audio.playReloadClick();
       }
-    } else {
+    } else if ((this.magAmmo[this.currentWeapon.id] ?? 0) > 0) {
+      // 彈匣還有子彈時探頭開火可中斷戰術換彈；打光空倉時則會完成換彈並自動恢復連射
       this.isReloading = false;
     }
 
@@ -804,7 +805,7 @@ export class BattleScene extends Phaser.Scene {
     }
 
     if (this.isReloading) {
-      this.reloadTimer -= dt;
+      this.reloadTimer -= dt * (this.inCover ? 1.35 : 1.0);
       if (this.reloadTimer <= 0) {
         this.isReloading = false;
         this.magAmmo[this.currentWeapon.id] = this.currentWeapon.magSize;
