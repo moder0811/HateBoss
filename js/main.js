@@ -1,8 +1,8 @@
 /**
  * @file main.js
- * @description 壓力爆破 FPS — 核心遊戲迴圈、物理判定、AI 召喚與輸入控制
- * 📌 功能意圖：整合武器切換 (GTA 輪盤與快捷鍵)、滑鼠射擊與自動連發、敵方彈幕攔截、
- *    我方 HP/SP 雙資源系統、技能值自動恢復，以及老闆/同事/女友階段性召喚小弟機制。
+ * @description 壓力爆破 FPS v2.0 — 核心迴圈、GTA 環狀時停輪盤、隻狼彈反與手機觸控支援
+ * 📌 功能意圖：整合極簡行動自適應 HUD、9 分割環狀武器輪盤（開啟時暫停時間）、
+ *    勇者鬥惡龍元素魔法彈幕、隻狼式精準彈反（頓幀＋打鐵音效＋反彈破防）、連擊計數與觸控射擊。
  */
 (function (global) {
   'use strict';
@@ -25,16 +25,25 @@
         playerSp: 100,
         maxPlayerSp: 100,
         spRegenPerSec: 12,
-        shieldActive: false,
         dodgeOffset: 0,
         dodgeTarget: 0,
         playerHurtFlash: 0,
+
+        parryWindowTimer: 0,
+        parryCooldownTimer: 0,
+        parryFlashTimer: 0,
+        parrySuccessFlash: false,
+        hitStopTimer: 0,
+        combo: 0,
+        comboTimer: 0,
 
         currentWeapon: Game.WEAPONS[1],
         lastFireTime: 0,
         mouseDown: false,
         mouseX: 480,
         mouseY: 280,
+        isTouchDevice: false,
+        uiScale: 1,
         weaponRecoil: 0,
         muzzleFlash: 0,
         shake: 0,
@@ -45,13 +54,16 @@
         boss: null,
         minions: [],
         enemyProjectiles: [],
+        reflectedProjectiles: [],
         playerProjectiles: [],
         beams: [],
         particles: [],
         floatingTexts: [],
+        mangaSfx: [],
 
         shotsFired: 0,
         shotsHit: 0,
+        parryCount: 0,
         totalDamage: 0,
         startTime: 0,
         summonedStage1: false,
@@ -74,7 +86,6 @@
     }
 
     _bindUI() {
-      // 身分選擇按鈕
       document.querySelectorAll('.persona-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           document.querySelectorAll('.persona-btn').forEach((b) => b.classList.remove('active'));
@@ -86,7 +97,6 @@
         });
       });
 
-      // 本機照片上傳 (完全不上傳伺服器)
       const photoInput = document.getElementById('photoUpload');
       photoInput.addEventListener('change', (e) => {
         const file = e.target.files && e.target.files[0];
@@ -112,22 +122,29 @@
       document.getElementById('startBtn').addEventListener('click', () => this.startGame());
       document.getElementById('restartBtn').addEventListener('click', () => this.startGame());
       document.getElementById('backMenuBtn').addEventListener('click', () => this.showSetupModal());
+
       document.getElementById('bgmBtn').addEventListener('click', () => {
         const on = Game.audio.toggleBGM();
-        document.getElementById('bgmBtn').textContent = on ? '🎵 動感配樂開' : '🎵 配樂關';
+        document.getElementById('bgmBtn').textContent = on ? '🎵' : '🔇🎵';
       });
+
       document.getElementById('muteBtn').addEventListener('click', () => {
         Game.audio.muted = !Game.audio.muted;
-        document.getElementById('muteBtn').textContent = Game.audio.muted ? '🔇 靜音中' : '🔊 音效開';
+        document.getElementById('muteBtn').textContent = Game.audio.muted ? '🔇' : '🔊';
       });
+
       document.getElementById('wheelToggleBtn').addEventListener('click', () => this._toggleWheel());
+      document.getElementById('parryBtn').addEventListener('click', () => this._triggerParry());
+      document.getElementById('parryBtn').addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        this._triggerParry();
+      }, { passive: false });
 
-      // 底部武器列渲染
-      this._buildHotbar();
-      this._buildWeaponWheel();
+      this._buildRadialWheel();
 
-      // 畫布滑鼠控制
+      // 桌面滑鼠控制
       this.canvas.addEventListener('mousemove', (e) => {
+        this.state.isTouchDevice = false;
         const rect = this.canvas.getBoundingClientRect();
         this.state.mouseX = e.clientX - rect.left;
         this.state.mouseY = e.clientY - rect.top;
@@ -138,10 +155,39 @@
         if (e.button === 0) {
           this.state.mouseDown = true;
           this._tryFire();
+        } else if (e.button === 2) {
+          this._triggerParry();
         }
       });
 
+      this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
       global.addEventListener('mouseup', () => {
+        this.state.mouseDown = false;
+      });
+
+      // 手機觸控瞄準與射擊
+      this.canvas.addEventListener('touchstart', (e) => {
+        if (!this.running || this.wheelOpen) return;
+        e.preventDefault();
+        this.state.isTouchDevice = true;
+        const touch = e.touches[0];
+        const rect = this.canvas.getBoundingClientRect();
+        this.state.mouseX = touch.clientX - rect.left;
+        this.state.mouseY = touch.clientY - rect.top;
+        this.state.mouseDown = true;
+        this._tryFire();
+      }, { passive: false });
+
+      this.canvas.addEventListener('touchmove', (e) => {
+        if (!this.running || this.wheelOpen) return;
+        e.preventDefault();
+        const touch = e.touches[0];
+        const rect = this.canvas.getBoundingClientRect();
+        this.state.mouseX = touch.clientX - rect.left;
+        this.state.mouseY = touch.clientY - rect.top;
+      }, { passive: false });
+
+      this.canvas.addEventListener('touchend', () => {
         this.state.mouseDown = false;
       });
 
@@ -154,7 +200,7 @@
         this.selectWeapon(Game.WEAPONS[next].slot);
       }, { passive: false });
 
-      // 鍵盤快捷鍵 (1-9 切槍, Q/Tab 輪盤, A/D 閃避, Space 防護罩)
+      // 鍵盤快捷鍵
       global.addEventListener('keydown', (e) => {
         if (!this.running) return;
         if (e.key >= '1' && e.key <= '9') {
@@ -168,15 +214,13 @@
           this.state.dodgeTarget = 75;
         } else if (e.code === 'Space') {
           e.preventDefault();
-          this.state.shieldActive = true;
+          this._triggerParry();
         }
       });
 
       global.addEventListener('keyup', (e) => {
         if (e.key === 'a' || e.key === 'A' || e.key === 'ArrowLeft' || e.key === 'd' || e.key === 'D' || e.key === 'ArrowRight') {
           this.state.dodgeTarget = 0;
-        } else if (e.code === 'Space') {
-          this.state.shieldActive = false;
         }
       });
 
@@ -192,58 +236,105 @@
       }
     }
 
-    _buildHotbar() {
-      const bar = document.getElementById('weaponHotbar');
-      bar.innerHTML = '';
-      Game.WEAPONS.forEach((w) => {
-        const el = document.createElement('button');
-        el.className = 'hotbar-slot';
-        el.dataset.slot = w.slot;
-        el.innerHTML = `
-          <span class="slot-num">${w.slot}</span>
-          <span class="slot-icon">${w.icon}</span>
-          <span class="slot-name">${w.shortName}</span>
-          ${w.spCost > 0 ? `<span class="slot-sp">⚡${w.spCost}</span>` : ''}
-        `;
-        el.addEventListener('click', () => this.selectWeapon(w.slot));
-        bar.appendChild(el);
-      });
-    }
+    /**
+     * 建立 GTA 風格 360 度環狀武器輪盤 (SVG 扇形 + 圖標)
+     */
+    _buildRadialWheel() {
+      const svg = document.getElementById('radialWheelSvg');
+      const hubName = document.getElementById('wheelHubName');
+      const hubDesc = document.getElementById('wheelHubDesc');
+      svg.innerHTML = '';
 
-    _buildWeaponWheel() {
-      const grid = document.getElementById('wheelGrid');
-      grid.innerHTML = '';
-      Game.WEAPONS.forEach((w) => {
-        const card = document.createElement('button');
-        card.className = 'wheel-card';
-        card.dataset.slot = w.slot;
-        card.innerHTML = `
-          <div class="wheel-cat">${w.category}</div>
-          <div class="wheel-icon">${w.icon}</div>
-          <div class="wheel-title">[${w.slot}] ${w.name}</div>
-          <div class="wheel-desc">${w.desc}</div>
-        `;
-        card.addEventListener('click', () => {
+      const cx = 200;
+      const cy = 200;
+      const rOuter = 186;
+      const rInner = 74;
+      const count = Game.WEAPONS.length;
+      const step = (Math.PI * 2) / count;
+
+      Game.WEAPONS.forEach((w, idx) => {
+        const a1 = idx * step - Math.PI / 2 - step / 2;
+        const a2 = a1 + step;
+        const x1 = cx + rOuter * Math.cos(a1);
+        const y1 = cy + rOuter * Math.sin(a1);
+        const x2 = cx + rOuter * Math.cos(a2);
+        const y2 = cy + rOuter * Math.sin(a2);
+        const x3 = cx + rInner * Math.cos(a2);
+        const y3 = cy + rInner * Math.sin(a2);
+        const x4 = cx + rInner * Math.cos(a1);
+        const y4 = cy + rInner * Math.sin(a1);
+
+        const d = [
+          `M ${x1} ${y1}`,
+          `A ${rOuter} ${rOuter} 0 0 1 ${x2} ${y2}`,
+          `L ${x3} ${y3}`,
+          `A ${rInner} ${rInner} 0 0 0 ${x4} ${y4}`,
+          'Z'
+        ].join(' ');
+
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        g.setAttribute('class', 'radial-slice');
+        g.dataset.slot = w.slot;
+
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', d);
+
+        const midA = (a1 + a2) / 2;
+        const iconR = (rOuter + rInner) / 2;
+        const ix = cx + iconR * Math.cos(midA);
+        const iy = cy + iconR * Math.sin(midA);
+
+        const iconText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        iconText.setAttribute('x', ix);
+        iconText.setAttribute('y', iy - 4);
+        iconText.setAttribute('class', 'radial-icon');
+        iconText.textContent = w.icon;
+
+        const labelText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        labelText.setAttribute('x', ix);
+        labelText.setAttribute('y', iy + 18);
+        labelText.setAttribute('class', 'radial-label');
+        labelText.textContent = w.shortName;
+
+        g.appendChild(path);
+        g.appendChild(iconText);
+        g.appendChild(labelText);
+
+        const previewFn = () => {
+          hubName.textContent = `${w.icon} ${w.name}`;
+          hubDesc.textContent = `${w.category}${w.spCost > 0 ? ` ・ 耗能 ${w.spCost}` : ' ・ 零消耗'}`;
+        };
+
+        g.addEventListener('mouseenter', previewFn);
+        g.addEventListener('click', () => {
           this.selectWeapon(w.slot);
           this._toggleWheel(false);
         });
-        grid.appendChild(card);
+
+        svg.appendChild(g);
       });
     }
 
     _toggleWheel(forceState) {
       this.wheelOpen = typeof forceState === 'boolean' ? forceState : !this.wheelOpen;
-      document.getElementById('weaponWheelModal').classList.toggle('hidden', !this.wheelOpen);
+      const modal = document.getElementById('weaponWheelModal');
+      modal.classList.toggle('hidden', !this.wheelOpen);
+      if (this.wheelOpen) {
+        this.state.mouseDown = false;
+        const w = this.state.currentWeapon;
+        document.getElementById('wheelHubName').textContent = `${w.icon} ${w.name}`;
+        document.getElementById('wheelHubDesc').textContent = `${w.category}${w.spCost > 0 ? ` ・ 耗能 ${w.spCost}` : ' ・ 零消耗'}`;
+        document.querySelectorAll('.radial-slice').forEach((el) => {
+          el.classList.toggle('active', parseInt(el.dataset.slot, 10) === w.slot);
+        });
+      }
     }
 
     selectWeapon(slot) {
       const weapon = Game.getWeaponBySlot(slot);
       this.state.currentWeapon = weapon;
       Game.audio.playSwitch();
-      document.querySelectorAll('.hotbar-slot').forEach((el) => {
-        el.classList.toggle('active', parseInt(el.dataset.slot, 10) === weapon.slot);
-      });
-      document.getElementById('currentWeaponLabel').textContent = `${weapon.icon} ${weapon.name}（${weapon.category}）`;
+      document.getElementById('wheelToggleBtn').innerHTML = `${weapon.icon} <span>${weapon.shortName}</span> <small>[Q]</small>`;
     }
 
     showSetupModal() {
@@ -266,18 +357,26 @@
       const s = this.state;
       s.playerHp = s.maxPlayerHp;
       s.playerSp = s.maxPlayerSp;
-      s.shieldActive = false;
       s.dodgeOffset = 0;
       s.dodgeTarget = 0;
       s.playerHurtFlash = 0;
+      s.parryWindowTimer = 0;
+      s.parryCooldownTimer = 0;
+      s.parryFlashTimer = 0;
+      s.hitStopTimer = 0;
+      s.combo = 0;
+      s.comboTimer = 0;
       s.minions = [];
       s.enemyProjectiles = [];
+      s.reflectedProjectiles = [];
       s.playerProjectiles = [];
       s.beams = [];
       s.particles = [];
       s.floatingTexts = [];
+      s.mangaSfx = [];
       s.shotsFired = 0;
       s.shotsHit = 0;
+      s.parryCount = 0;
       s.totalDamage = 0;
       s.startTime = performance.now();
       s.summonedStage1 = false;
@@ -295,9 +394,10 @@
         vx: 95,
         headRadius: 56,
         hitFlash: 0,
-        attackTimer: 1.8,
-        speechText: '',
-        speechTimer: 0
+        staggerTimer: 0,
+        attackTimer: 1.6,
+        speechText: persona.attackLabels[0],
+        speechTimer: 1.8
       };
 
       document.getElementById('bossNameHud').textContent = `${persona.title}：${customName}`;
@@ -317,7 +417,12 @@
       this.lastTime = now;
 
       if (!this.wheelOpen) {
-        this._update(dt, now);
+        // 頓幀 (Hit-Stop) 凍結時間以強化打擊與彈反張力
+        if (this.state.hitStopTimer > 0) {
+          this.state.hitStopTimer -= dt;
+        } else {
+          this._update(dt, now);
+        }
       }
       this.renderer.render(this.state);
       this._updateHud();
@@ -325,58 +430,118 @@
       requestAnimationFrame((t) => this._loop(t));
     }
 
+    /**
+     * 隻狼式精準彈反 (Sekiro Deflect)
+     */
+    _triggerParry() {
+      const s = this.state;
+      if (!this.running || this.wheelOpen || s.parryCooldownTimer > 0) return;
+
+      s.parryWindowTimer = 0.28;
+      s.parryCooldownTimer = 0.42;
+      s.parryFlashTimer = 0.22;
+      s.parrySuccessFlash = false;
+
+      // 立即檢查是否有進入彈反區的魔法彈幕
+      this._checkParryReflect();
+    }
+
+    _checkParryReflect() {
+      const s = this.state;
+      if (s.parryWindowTimer <= 0) return;
+
+      for (let i = s.enemyProjectiles.length - 1; i >= 0; i--) {
+        const ep = s.enemyProjectiles[i];
+        if (ep.z >= 0.55) {
+          s.enemyProjectiles.splice(i, 1);
+          s.parrySuccessFlash = true;
+          s.hitStopTimer = 0.075; // 隻狼經典打鐵頓幀
+          s.shake = Math.max(s.shake, 22);
+          s.parryCount++;
+          s.combo++;
+          s.comboTimer = 3.2;
+          s.playerSp = Math.min(s.maxPlayerSp, s.playerSp + 22);
+
+          Game.audio.playParryClang();
+          this._spawnExplosionParticles(ep.x, ep.y, '#facc15', 22);
+          this._addMangaSfx(ep.x, ep.y - 35, 'DEFLECT!! 弾き!!', '#facc15', 30);
+
+          // 將元素魔法彈幕以 2.8 倍威力彈回 Boss
+          const boss = s.boss;
+          if (boss && boss.hp > 0) {
+            s.reflectedProjectiles.push({
+              startX: ep.x,
+              startY: ep.y,
+              x: ep.x,
+              y: ep.y,
+              targetX: boss.x + s.dodgeOffset * -0.35,
+              targetY: boss.y - 30,
+              progress: 0,
+              damage: Math.round(ep.spell.damage * 14) // 彈反超高懲罰傷害
+            });
+          }
+        }
+      }
+    }
+
     _update(dt, now) {
       const s = this.state;
 
-      // 自動連發武器
       if (s.mouseDown && s.currentWeapon.auto) {
         this._tryFire();
       }
 
-      // 技能值自動恢復 (舉盾時停止回復並微幅消耗)
-      if (s.shieldActive) {
-        s.playerSp = Math.max(0, s.playerSp - 14 * dt);
-        if (s.playerSp <= 0) s.shieldActive = false;
-      } else {
-        s.playerSp = Math.min(s.maxPlayerSp, s.playerSp + s.spRegenPerSec * dt);
-      }
-
-      // 平滑閃避偏移
+      s.playerSp = Math.min(s.maxPlayerSp, s.playerSp + s.spRegenPerSec * dt);
       s.dodgeOffset += (s.dodgeTarget - s.dodgeOffset) * Math.min(1, dt * 14);
       s.weaponRecoil = Math.max(0, s.weaponRecoil - dt * 160);
       s.muzzleFlash = Math.max(0, s.muzzleFlash - dt * 10);
       s.shake = Math.max(0, s.shake - dt * 48);
       s.playerHurtFlash = Math.max(0, s.playerHurtFlash - dt * 3);
       s.hitMarkerTimer = Math.max(0, s.hitMarkerTimer - dt);
+      s.parryWindowTimer = Math.max(0, s.parryWindowTimer - dt);
+      s.parryCooldownTimer = Math.max(0, s.parryCooldownTimer - dt);
+      s.parryFlashTimer = Math.max(0, s.parryFlashTimer - dt);
 
-      // Boss AI 移動、反擊與召喚
+      if (s.comboTimer > 0) {
+        s.comboTimer -= dt;
+        if (s.comboTimer <= 0) s.combo = 0;
+      }
+
+      if (s.parryWindowTimer > 0) {
+        this._checkParryReflect();
+      }
+
+      // Boss AI
       const boss = s.boss;
       if (boss && boss.hp > 0) {
-        const hpRatio = boss.hp / boss.maxHp;
-        const speedMult = hpRatio < 0.4 ? 1.75 : hpRatio < 0.7 ? 1.35 : 1.0;
-        boss.x += boss.vx * speedMult * dt;
-        boss.y = boss.baseY + Math.sin(now * 0.0035) * 12;
+        if (boss.staggerTimer > 0) {
+          boss.staggerTimer -= dt;
+        } else {
+          const hpRatio = boss.hp / boss.maxHp;
+          const speedMult = hpRatio < 0.4 ? 1.7 : hpRatio < 0.7 ? 1.3 : 1.0;
+          boss.x += boss.vx * speedMult * dt;
+          boss.y = boss.baseY + Math.sin(now * 0.0035) * 12;
 
-        const margin = 130;
-        if (boss.x < margin) {
-          boss.x = margin;
-          boss.vx = Math.abs(boss.vx);
-        } else if (boss.x > this.canvas.width - margin) {
-          boss.x = this.canvas.width - margin;
-          boss.vx = -Math.abs(boss.vx);
+          const margin = 90 * s.uiScale + 30;
+          if (boss.x < margin) {
+            boss.x = margin;
+            boss.vx = Math.abs(boss.vx);
+          } else if (boss.x > this.canvas.width - margin) {
+            boss.x = this.canvas.width - margin;
+            boss.vx = -Math.abs(boss.vx);
+          }
+
+          boss.attackTimer -= dt;
+          if (boss.attackTimer <= 0) {
+            this._spawnMagicProjectile(boss.x, boss.y - 25, boss.persona);
+            boss.attackTimer = hpRatio < 0.4 ? 1.55 : 2.2;
+          }
         }
 
         boss.hitFlash = Math.max(0, boss.hitFlash - dt * 6);
         boss.speechTimer = Math.max(0, boss.speechTimer - dt);
 
-        // 敵方反擊彈幕
-        boss.attackTimer -= dt;
-        if (boss.attackTimer <= 0) {
-          this._spawnEnemyProjectile(boss.x, boss.y - 30, boss.persona);
-          boss.attackTimer = hpRatio < 0.4 ? 1.45 : 2.15;
-        }
-
-        // 70% 與 35% 血量時召喚小弟 / 家人團
+        const hpRatio = boss.hp / boss.maxHp;
         if (!s.summonedStage1 && hpRatio <= 0.72) {
           s.summonedStage1 = true;
           this._summonMinions(boss, 2);
@@ -388,41 +553,39 @@
         }
       }
 
-      // 更新小弟 / 親友團
+      // 小弟更新
       for (let i = s.minions.length - 1; i >= 0; i--) {
         const m = s.minions[i];
         m.hitFlash = Math.max(0, m.hitFlash - dt * 6);
         m.x += m.vx * dt;
-        if (m.x < 70 || m.x > this.canvas.width - 70) m.vx *= -1;
+        if (m.x < 60 || m.x > this.canvas.width - 60) m.vx *= -1;
         m.attackTimer -= dt;
         if (m.attackTimer <= 0) {
-          this._spawnEnemyProjectile(m.x, m.y - 10, s.boss.persona, m.quote);
-          m.attackTimer = 3.2;
+          this._spawnMagicProjectile(m.x, m.y - 10, s.boss.persona, m.quote);
+          m.attackTimer = 3.4;
         }
         if (m.hp <= 0) {
           this._spawnExplosionParticles(m.x, m.y, '#fb923c', 18);
+          this._addMangaSfx(m.x, m.y - 20, 'バキッ!!', '#fb923c', 24);
           s.minions.splice(i, 1);
         }
       }
 
-      // 更新敵方飛來彈幕
+      // 勇者鬥惡龍魔法彈幕更新
       for (let i = s.enemyProjectiles.length - 1; i >= 0; i--) {
         const ep = s.enemyProjectiles[i];
-        ep.z += dt * 0.52;
+        ep.z += dt * ep.spell.speed;
         ep.x += ep.vx * dt;
         ep.y += ep.vy * dt;
         if (ep.z >= 1.0) {
-          // 命中玩家判定 (閃避或舉盾可減免)
           const dodged = Math.abs(s.dodgeOffset) > 45;
-          if (s.shieldActive) {
-            Game.audio.playShieldBlock();
-            this._addFloatingText(this.canvas.width * 0.5, this.canvas.height * 0.65, '🛡️ 護盾格擋!', '#38bdf8', false);
-          } else if (dodged) {
+          if (dodged) {
             this._addFloatingText(this.canvas.width * 0.5, this.canvas.height * 0.65, '💨 閃避成功!', '#4ade80', false);
           } else {
-            s.playerHp = Math.max(0, s.playerHp - 12);
+            s.playerHp = Math.max(0, s.playerHp - ep.spell.damage);
             s.playerHurtFlash = 1;
-            s.shake = Math.max(s.shake, 12);
+            s.combo = 0;
+            s.shake = Math.max(s.shake, 14);
             Game.audio.playPlayerHurt();
             if (s.playerHp <= 0) {
               this._finishGame(false);
@@ -432,34 +595,40 @@
         }
       }
 
-      // 更新我方飛行投射物 (手榴彈、RPG 火箭彈)
+      // 被彈反回去的強化魔法球
+      for (let i = s.reflectedProjectiles.length - 1; i >= 0; i--) {
+        const rp = s.reflectedProjectiles[i];
+        rp.progress += dt / 0.22;
+        rp.x = rp.startX + (rp.targetX - rp.startX) * rp.progress;
+        rp.y = rp.startY + (rp.targetY - rp.startY) * rp.progress;
+        if (rp.progress >= 1) {
+          if (boss && boss.hp > 0) {
+            boss.staggerTimer = 1.4;
+            Game.audio.playStagger();
+            this._damageBoss(rp.damage, boss.x, boss.y - 30, true, '#facc15');
+            this._addMangaSfx(boss.x, boss.y - 80, '破防!! CRASH!!', '#facc15', 32);
+          }
+          s.reflectedProjectiles.splice(i, 1);
+        }
+      }
+
+      // 我方手榴彈 / RPG 火箭彈
       for (let i = s.playerProjectiles.length - 1; i >= 0; i--) {
         const p = s.playerProjectiles[i];
         p.progress += dt / p.duration;
         p.x = p.startX + (p.targetX - p.startX) * p.progress;
-        const arc = p.type === 'grenade' ? -Math.sin(p.progress * Math.PI) * 95 : 0;
+        const arc = p.type === 'grenade' ? -Math.sin(p.progress * Math.PI) * 90 : 0;
         p.y = p.startY + (p.targetY - p.startY) * p.progress + arc;
 
         if (p.type === 'rpg') {
-          s.particles.push({
-            x: p.x,
-            y: p.y + 10,
-            vx: (Math.random() - 0.5) * 30,
-            vy: 20,
-            size: 6,
-            color: '#94a3b8',
-            life: 0.25,
-            maxLife: 0.25
-          });
+          s.particles.push({ x: p.x, y: p.y + 10, vx: (Math.random() - 0.5) * 30, vy: 20, size: 6, color: '#94a3b8', life: 0.25, maxLife: 0.25 });
         }
-
         if (p.progress >= 1) {
           this._triggerExplosion(p.targetX, p.targetY, p.damage, p.aoeRadius);
           s.playerProjectiles.splice(i, 1);
         }
       }
 
-      // 更新光束、粒子、飄浮文字
       for (let i = s.beams.length - 1; i >= 0; i--) {
         s.beams[i].life -= dt;
         if (s.beams[i].life <= 0) s.beams.splice(i, 1);
@@ -476,6 +645,10 @@
         ft.y += ft.vy * dt;
         ft.life -= dt;
         if (ft.life <= 0) s.floatingTexts.splice(i, 1);
+      }
+      for (let i = s.mangaSfx.length - 1; i >= 0; i--) {
+        s.mangaSfx[i].life -= dt;
+        if (s.mangaSfx[i].life <= 0) s.mangaSfx.splice(i, 1);
       }
     }
 
@@ -503,9 +676,8 @@
       Game.audio.playWeapon(w.id);
 
       const muzzleX = this.canvas.width * 0.7;
-      const muzzleY = this.canvas.height - 60;
+      const muzzleY = this.canvas.height - 50;
 
-      // 投擲手榴彈 / 發射 RPG 火箭彈
       if (w.id === 'grenade' || w.id === 'rpg') {
         s.playerProjectiles.push({
           type: w.id,
@@ -523,7 +695,6 @@
         return;
       }
 
-      // 未來武器：光束特效
       if (w.id === 'plasma' || w.id === 'railgun') {
         s.beams.push({
           x1: muzzleX,
@@ -537,7 +708,6 @@
         });
       }
 
-      // 逐發彈丸進行命中判定
       let anyHit = false;
       let anyCrit = false;
 
@@ -553,6 +723,8 @@
 
       if (anyHit) {
         s.shotsHit++;
+        s.combo++;
+        s.comboTimer = 3.0;
         s.hitMarkerTimer = 0.14;
         s.hitMarkerCrit = anyCrit;
         Game.audio.playHitMarker(anyCrit);
@@ -564,23 +736,24 @@
 
     _checkPointHit(hx, hy, weapon) {
       const s = this.state;
+      const sc = s.uiScale;
       let hit = false;
       let crit = false;
 
-      // 1. 優先檢查是否射爆敵方飛來彈幕
+      // 1. 武器打掉勇者鬥惡龍魔法球
       for (let i = s.enemyProjectiles.length - 1; i >= 0; i--) {
         const ep = s.enemyProjectiles[i];
-        if (Math.hypot(hx - ep.x, hy - ep.y) < 55) {
-          this._spawnExplosionParticles(ep.x, ep.y, '#fef08a', 10);
-          this._addFloatingText(ep.x, ep.y, '💥 攔截!', '#4ade80', false);
+        if (Math.hypot(hx - ep.x, hy - ep.y) < 55 * sc + 14) {
+          this._spawnExplosionParticles(ep.x, ep.y, ep.spell.midColor, 14);
+          this._addFloatingText(ep.x, ep.y, '💥 擊破魔法!', '#4ade80', false);
           s.enemyProjectiles.splice(i, 1);
           return { hit: true, crit: false };
         }
       }
 
-      // 2. 檢查是否打到小弟 (若非貫穿武器，會擋住後方 Boss)
+      // 2. 小弟判定
       for (const m of s.minions) {
-        if (Math.abs(hx - m.x) < 34 && Math.abs(hy - m.y) < 62) {
+        if (Math.abs(hx - m.x) < 36 * sc && Math.abs(hy - m.y) < 65 * sc) {
           const dmg = Math.round(weapon.damage);
           m.hp -= dmg;
           m.hitFlash = 1;
@@ -592,17 +765,18 @@
         }
       }
 
-      // 3. 檢查是否打到主 Boss
+      // 3. 主 Boss 判定
       const boss = s.boss;
       if (boss && boss.hp > 0) {
         const bx = boss.x + s.dodgeOffset * -0.35;
-        const headCenterY = boss.y - 44;
+        const headCenterY = boss.y - 44 * sc;
         const distHead = Math.hypot(hx - bx, hy - headCenterY);
-        const inBody = Math.abs(hx - bx) < 62 && hy > boss.y + 15 && hy < boss.y + 140;
+        const inBody = Math.abs(hx - bx) < 62 * sc && hy > boss.y + 15 * sc && hy < boss.y + 140 * sc;
 
-        if (distHead <= boss.headRadius) {
-          const dmg = Math.round(weapon.damage * 1.6);
+        if (distHead <= boss.headRadius * sc) {
+          const dmg = Math.round(weapon.damage * 1.65);
           this._damageBoss(dmg, hx, hy, true, weapon.color);
+          if (weapon.id === 'melee') this._addMangaSfx(hx, hy - 35, '啪!! SLAP!!', '#fde047', 26);
           hit = true;
           crit = true;
         } else if (inBody) {
@@ -619,10 +793,11 @@
       const s = this.state;
       Game.audio.playExplosion();
       s.shake = Math.max(s.shake, 28);
+      s.hitStopTimer = 0.04;
       this._spawnExplosionParticles(cx, cy, '#f97316', 36);
       this._spawnExplosionParticles(cx, cy, '#facc15', 22);
+      this._addMangaSfx(cx, cy - 30, 'ドゴォォン!!', '#f97316', 32);
 
-      // 範圍清空彈幕
       for (let i = s.enemyProjectiles.length - 1; i >= 0; i--) {
         const ep = s.enemyProjectiles[i];
         if (Math.hypot(ep.x - cx, ep.y - cy) <= radius) {
@@ -630,7 +805,6 @@
         }
       }
 
-      // 範圍炸傷小弟
       for (const m of s.minions) {
         const d = Math.hypot(m.x - cx, m.y - cy);
         if (d <= radius) {
@@ -642,15 +816,16 @@
         }
       }
 
-      // 範圍炸傷 Boss
       const boss = s.boss;
       if (boss && boss.hp > 0) {
         const bx = boss.x + s.dodgeOffset * -0.35;
         const d = Math.hypot(bx - cx, boss.y - cy);
-        if (d <= radius + 45) {
+        if (d <= radius + 50) {
           const dmg = Math.round(baseDmg * Math.max(0.45, 1 - d / (radius * 2)));
           this._damageBoss(dmg, bx, boss.y - 40, true, '#ef4444');
           s.shotsHit++;
+          s.combo++;
+          s.comboTimer = 3.0;
           s.hitMarkerTimer = 0.2;
           s.hitMarkerCrit = true;
         }
@@ -664,7 +839,7 @@
       boss.hitFlash = 1;
       s.totalDamage += dmg;
       this._spawnExplosionParticles(x, y, color, isCrit ? 12 : 7);
-      this._addFloatingText(x, y - 16, isCrit ? `💥 爆頭 -${dmg}!` : `-${dmg}`, isCrit ? '#facc15' : '#ffffff', isCrit);
+      this._addFloatingText(x, y - 16, isCrit ? `💥 暴擊 -${dmg}!` : `-${dmg}`, isCrit ? '#facc15' : '#ffffff', isCrit);
 
       if (Math.random() < 0.26 && boss.speechTimer <= 0) {
         const quotes = boss.persona.hitQuotes;
@@ -674,8 +849,9 @@
 
       if (boss.hp <= 0) {
         this._spawnExplosionParticles(boss.x, boss.y, '#facc15', 45);
+        this._addMangaSfx(boss.x, boss.y - 60, 'K.O.!! 完勝!!', '#facc15', 38);
         Game.audio.playKO();
-        setTimeout(() => this._finishGame(true), 950);
+        setTimeout(() => this._finishGame(true), 1000);
       }
     }
 
@@ -691,28 +867,32 @@
           maxHp: tpl.hp,
           color: tpl.color,
           quote: tpl.quote,
-          x: 160 + ((this.canvas.width - 320) / (count + 1)) * (i + 1),
-          y: boss.baseY + 75,
-          vx: (i % 2 === 0 ? 1 : -1) * (55 + Math.random() * 40),
+          x: 90 + ((this.canvas.width - 180) / (count + 1)) * (i + 1),
+          y: boss.baseY + 70 * this.state.uiScale,
+          vx: (i % 2 === 0 ? 1 : -1) * (50 + Math.random() * 40),
           hitFlash: 0,
           attackTimer: 1.5 + i * 0.8
         });
       }
     }
 
-    _spawnEnemyProjectile(sx, sy, persona, customLabel) {
+    _spawnMagicProjectile(sx, sy, persona, customLabel) {
+      Game.audio.playMagicCast();
+      const spell = Game.MAGIC_SPELLS[Math.floor(Math.random() * Game.MAGIC_SPELLS.length)];
       const labels = persona.attackLabels;
       const label = customLabel || labels[Math.floor(Math.random() * labels.length)];
-      const tx = this.canvas.width * 0.5 + (Math.random() - 0.5) * 160;
+      const tx = this.canvas.width * 0.5 + (Math.random() - 0.5) * 120;
       const ty = this.canvas.height * 0.72;
       this.state.enemyProjectiles.push({
         x: sx,
         y: sy,
-        vx: (tx - sx) * 0.45,
-        vy: (ty - sy) * 0.45,
+        vx: (tx - sx) * spell.speed,
+        vy: (ty - sy) * spell.speed,
         z: 0,
+        spell,
         label
       });
+      this._addMangaSfx(sx + 25, sy - 30, spell.sfxText, spell.midColor, 20);
     }
 
     _spawnExplosionParticles(x, y, color, count) {
@@ -733,24 +913,36 @@
     }
 
     _addFloatingText(x, y, text, color, isCrit) {
-      this.state.floatingTexts.push({
+      this.state.floatingTexts.push({ x, y, vy: -55, text, color, isCrit, life: 0.8, maxLife: 0.8 });
+    }
+
+    _addMangaSfx(x, y, text, color, size) {
+      this.state.mangaSfx.push({
         x,
         y,
-        vy: -55,
         text,
         color,
-        isCrit,
-        life: 0.8,
-        maxLife: 0.8
+        size: size || 24,
+        angle: (Math.random() - 0.5) * 0.35,
+        life: 0.65,
+        maxLife: 0.65
       });
     }
 
     _updateHud() {
       const s = this.state;
       document.getElementById('playerHpFill').style.width = `${(s.playerHp / s.maxPlayerHp) * 100}%`;
-      document.getElementById('playerHpText').textContent = `${Math.ceil(s.playerHp)} / ${s.maxPlayerHp}`;
+      document.getElementById('playerHpText').textContent = `${Math.ceil(s.playerHp)}`;
       document.getElementById('playerSpFill').style.width = `${(s.playerSp / s.maxPlayerSp) * 100}%`;
-      document.getElementById('playerSpText').textContent = `${Math.floor(s.playerSp)} / ${s.maxPlayerSp}`;
+      document.getElementById('playerSpText').textContent = `${Math.floor(s.playerSp)}`;
+
+      const comboBadge = document.getElementById('comboBadge');
+      if (s.combo >= 2) {
+        comboBadge.textContent = `${s.combo} COMBO!`;
+        comboBadge.classList.remove('hidden');
+      } else {
+        comboBadge.classList.add('hidden');
+      }
 
       if (s.boss) {
         const pct = Math.max(0, (s.boss.hp / s.boss.maxHp) * 100);
@@ -765,11 +957,11 @@
       const elapsed = ((performance.now() - this.state.startTime) / 1000).toFixed(1);
       const acc = this.state.shotsFired > 0 ? Math.round((this.state.shotsHit / this.state.shotsFired) * 100) : 0;
 
-      document.getElementById('resultTitle').textContent = victory ? '🎉 大獲全勝！壓力徹底釋放！' : '😵 體力不支！被情緒彈幕淹沒了';
+      document.getElementById('resultTitle').textContent = victory ? '🎉 大獲全勝！壓力徹底釋放！' : '😵 體力不支！被魔法彈幕淹沒了';
       document.getElementById('resultStats').innerHTML = `
-        <div>🎯 對目標造成總傷害：<strong>${this.state.totalDamage}</strong></div>
-        <div>⏱️ 戰鬥耗時：<strong>${elapsed} 秒</strong></div>
-        <div>🔫 命中率：<strong>${acc}%</strong> (${this.state.shotsHit}/${this.state.shotsFired})</div>
+        <div>🎯 造成總傷害：<strong>${this.state.totalDamage}</strong></div>
+        <div>⚔️ 隻狼完美彈反次數：<strong>${this.state.parryCount} 次</strong></div>
+        <div>⏱️ 戰鬥耗時：<strong>${elapsed} 秒</strong> ｜ 命中率：<strong>${acc}%</strong></div>
       `;
       document.getElementById('resultModal').classList.remove('hidden');
     }

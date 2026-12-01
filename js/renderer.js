@@ -1,8 +1,8 @@
 /**
  * @file renderer.js
- * @description 壓力爆破 FPS — 2.5D 戰場與第一人稱武器視角渲染引擎
- * 📌 功能意圖：繪製帶有透視感的辦公室/街頭戰場、主目標照片貼圖與動態受傷表情變化
- *    （瘀青、OK繃、煙燻黑臉、暈眩星星）、小弟親友團、3D 縮放飛來彈幕、以及第一人稱雙手/持槍視角。
+ * @description 壓力爆破 FPS — 街機透視戰場、勇者鬥惡龍魔法特效、漫畫擬聲詞與隻狼彈反渲染引擎
+ * 📌 功能意圖：支援桌面與手機螢幕比例自適應縮放，渲染 2.5D 透視戰場、漫畫爆炸對白框、
+ *    四系元素魔法彈幕（含黃金彈反提示圈）、隻狼太刀彈反弧光與第一人稱武器視角。
  */
 (function (global) {
   'use strict';
@@ -19,35 +19,41 @@
       const ctx = this.ctx;
       const w = this.canvas.width;
       const h = this.canvas.height;
+      // 手機與桌面自適應縮放係數
+      const uiScale = Math.max(0.58, Math.min(1.1, Math.min(w / 780, h / 560)));
+      state.uiScale = uiScale;
 
       ctx.save();
 
-      // 螢幕震動偏移 (Screen Shake)
       if (state.shake > 0.2) {
-        const sx = (Math.random() - 0.5) * state.shake * 1.8;
-        const sy = (Math.random() - 0.5) * state.shake * 1.8;
-        ctx.translate(sx, sy);
+        ctx.translate((Math.random() - 0.5) * state.shake * 1.8, (Math.random() - 0.5) * state.shake * 1.8);
       }
 
-      // 1. 背景透視戰場
+      // 1. 透視戰場背景
       this._drawArena(ctx, w, h, state);
 
-      // 2. 繪製主敵人 (Boss / 惡同事 / 女友)
-      if (state.boss) {
-        this._drawBoss(ctx, state.boss, state);
+      // 2. Boss 背後漫畫壓迫感擬聲詞 (ゴゴゴゴ)
+      if (state.boss && state.boss.hp > 0) {
+        this._drawBossAuraText(ctx, state.boss, uiScale);
+        this._drawBoss(ctx, state.boss, state, uiScale);
       }
 
-      // 3. 繪製召喚出來的小弟 / 家人團
+      // 3. 小弟 / 親友團
       for (const m of state.minions) {
-        this._drawMinion(ctx, m);
+        this._drawMinion(ctx, m, uiScale);
       }
 
-      // 4. 繪製敵人射過來的彈幕 (可被我方擊落)
+      // 4. 勇者鬥惡龍風格元素魔法彈幕 (含隻狼彈反黃金時機圈)
       for (const ep of state.enemyProjectiles) {
-        this._drawEnemyProjectile(ctx, ep);
+        this._drawMagicProjectile(ctx, ep, uiScale);
       }
 
-      // 5. 繪製我方投擲物 / 火箭彈 / 光束
+      // 5. 被隻狼彈反回去的強化魔法球
+      for (const rp of state.reflectedProjectiles) {
+        this._drawReflectedProjectile(ctx, rp, uiScale);
+      }
+
+      // 6. 我方手榴彈 / 火箭彈 / 光束
       for (const proj of state.playerProjectiles) {
         this._drawPlayerProjectile(ctx, proj);
       }
@@ -55,7 +61,7 @@
         this._drawBeam(ctx, beam);
       }
 
-      // 6. 繪製爆炸波與粒子特效
+      // 7. 爆炸粒子
       for (const p of state.particles) {
         ctx.save();
         ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
@@ -66,11 +72,16 @@
         ctx.restore();
       }
 
-      // 7. 繪製飄浮傷害數字
+      // 8. 漫畫風擬聲詞特效 (DEFLECT! / ドゴォォン!)
+      for (const ms of state.mangaSfx) {
+        this._drawMangaSfx(ctx, ms);
+      }
+
+      // 9. 飄浮傷害數字
       for (const ft of state.floatingTexts) {
         ctx.save();
         ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
-        ctx.font = `900 ${ft.isCrit ? 28 : 20}px "Microsoft JhengHei", sans-serif`;
+        ctx.font = `900 ${Math.round((ft.isCrit ? 26 : 19) * Math.max(0.85, uiScale))}px "Microsoft JhengHei", sans-serif`;
         ctx.textAlign = 'center';
         ctx.lineWidth = 4;
         ctx.strokeStyle = '#000000';
@@ -80,42 +91,36 @@
         ctx.restore();
       }
 
-      // 8. 玩家受擊紅光閃爍 / 舉盾防護罩
+      // 10. 玩家受擊閃紅 / 隻狼彈反揮砍弧光
       if (state.playerHurtFlash > 0) {
         ctx.fillStyle = `rgba(239, 68, 68, ${state.playerHurtFlash * 0.42})`;
         ctx.fillRect(-30, -30, w + 60, h + 60);
       }
-      if (state.shieldActive) {
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.8)';
-        ctx.lineWidth = 10;
-        ctx.strokeRect(8, 8, w - 16, h - 16);
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.12)';
-        ctx.fillRect(0, 0, w, h);
+      if (state.parryFlashTimer > 0) {
+        this._drawParrySlash(ctx, w, h, state.parryFlashTimer, state.parrySuccessFlash);
       }
 
-      // 9. 第一人稱武器與雙手視角 (Viewmodel)
-      this._drawFirstPersonWeapon(ctx, w, h, state);
+      // 11. 第一人稱武器視角
+      this._drawFirstPersonWeapon(ctx, w, h, state, uiScale);
 
-      // 10. Hit-Marker 準星與十字準心
-      this._drawCrosshair(ctx, state);
+      // 12. 準心與 Hit-Marker
+      if (!state.isTouchDevice) {
+        this._drawCrosshair(ctx, state);
+      }
 
       ctx.restore();
     }
 
     _drawArena(ctx, w, h, state) {
-      // 天花板與牆面漸層
       const bgGrad = ctx.createLinearGradient(0, 0, 0, h * 0.65);
-      bgGrad.addColorStop(0, '#0f172a');
+      bgGrad.addColorStop(0, '#090d16');
       bgGrad.addColorStop(1, '#1e293b');
       ctx.fillStyle = bgGrad;
       ctx.fillRect(-30, -30, w + 60, h + 60);
 
-      // 辦公室 / 競技場透視格線
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
-      ctx.lineWidth = 2;
-      const horizonY = h * 0.54;
-
-      // 牆面落地窗框
+      const horizonY = h * 0.52;
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
+      ctx.lineWidth = 1.5;
       for (let i = 1; i < 6; i++) {
         const wx = (w / 6) * i;
         ctx.beginPath();
@@ -124,19 +129,17 @@
         ctx.stroke();
       }
 
-      // 地板透視漸層
       const floorGrad = ctx.createLinearGradient(0, horizonY, 0, h);
       floorGrad.addColorStop(0, '#1e293b');
       floorGrad.addColorStop(1, '#020617');
       ctx.fillStyle = floorGrad;
       ctx.fillRect(-30, horizonY, w + 60, h - horizonY + 30);
 
-      // 地板透視線
       const centerX = w * 0.5 + state.dodgeOffset * -0.4;
       for (let i = -6; i <= 6; i++) {
         ctx.beginPath();
-        ctx.moveTo(centerX + i * 70, horizonY);
-        ctx.lineTo(centerX + i * 260, h + 30);
+        ctx.moveTo(centerX + i * 60, horizonY);
+        ctx.lineTo(centerX + i * 240, h + 30);
         ctx.stroke();
       }
       for (let r = 0; r < 5; r++) {
@@ -147,14 +150,27 @@
         ctx.stroke();
       }
 
-      // 槍口閃光照明環境
       if (state.muzzleFlash > 0) {
-        ctx.fillStyle = `rgba(253, 224, 71, ${state.muzzleFlash * 0.14})`;
+        ctx.fillStyle = `rgba(253, 224, 71, ${state.muzzleFlash * 0.15})`;
         ctx.fillRect(0, 0, w, h);
       }
     }
 
-    _drawBoss(ctx, boss, state) {
+    _drawBossAuraText(ctx, boss, scale) {
+      const t = performance.now() * 0.004;
+      ctx.save();
+      ctx.translate(boss.x - 105 * scale, boss.y - 70 * scale + Math.sin(t) * 6);
+      ctx.rotate(-0.22);
+      ctx.font = `900 ${Math.round(24 * scale)}px "Microsoft JhengHei", sans-serif`;
+      ctx.fillStyle = '#a855f7';
+      ctx.strokeStyle = '#000000';
+      ctx.lineWidth = 5;
+      ctx.strokeText(boss.persona.mangaAura, 0, 0);
+      ctx.fillText(boss.persona.mangaAura, 0, 0);
+      ctx.restore();
+    }
+
+    _drawBoss(ctx, boss, state, scale) {
       const x = boss.x + state.dodgeOffset * -0.35;
       const y = boss.y;
       const hpRatio = Math.max(0, boss.hp / boss.maxHp);
@@ -163,32 +179,36 @@
 
       ctx.save();
       ctx.translate(x + hitJitterX, y + hitJitterY);
+      ctx.scale(scale, scale);
+
       if (hpRatio <= 0) {
         ctx.rotate(0.28);
         ctx.translate(0, 45);
+      } else if (boss.staggerTimer > 0) {
+        ctx.rotate(Math.sin(performance.now() * 0.025) * 0.12);
       }
 
       // 腳下陰影
       ctx.fillStyle = 'rgba(0,0,0,0.45)';
       ctx.beginPath();
-      ctx.ellipse(0, 145, 76, 18, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 140, 74, 18, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // 身體西裝 / 服裝
+      // 西裝身體
       ctx.fillStyle = boss.persona.suitColor;
       ctx.beginPath();
-      ctx.roundRect(-62, 18, 124, 122, 22);
+      ctx.roundRect(-60, 18, 120, 118, 22);
       ctx.fill();
       ctx.lineWidth = 3;
       ctx.strokeStyle = '#0f172a';
       ctx.stroke();
 
-      // 白襯衫領口 + 領帶/蝴蝶結
+      // 襯衫領口 + 領帶
       ctx.fillStyle = '#f8fafc';
       ctx.beginPath();
       ctx.moveTo(-24, 18);
       ctx.lineTo(24, 18);
-      ctx.lineTo(0, 72);
+      ctx.lineTo(0, 70);
       ctx.closePath();
       ctx.fill();
 
@@ -196,13 +216,13 @@
       ctx.beginPath();
       ctx.moveTo(-8, 26);
       ctx.lineTo(8, 26);
-      ctx.lineTo(12, 95);
-      ctx.lineTo(0, 112);
-      ctx.lineTo(-12, 95);
+      ctx.lineTo(12, 92);
+      ctx.lineTo(0, 108);
+      ctx.lineTo(-12, 92);
       ctx.closePath();
       ctx.fill();
 
-      // 頭部照片圓形裁切區域 (爆頭判定區)
+      // 頭部照片圓框
       const headY = -44;
       const headR = boss.headRadius;
 
@@ -216,17 +236,14 @@
         ctx.drawImage(boss.faceImage, -headR, headY - headR, headR * 2, headR * 2);
       }
 
-      // 受傷階段視覺變化 (根據血量疊加漫畫風特效)
       if (hpRatio < 0.75) {
-        // 階段 1：臉頰紅腫與擦傷
-        ctx.fillStyle = 'rgba(239, 68, 68, 0.25)';
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.28)';
         ctx.beginPath();
         ctx.arc(-28, headY + 18, 18, 0, Math.PI * 2);
         ctx.fill();
       }
       if (hpRatio < 0.5) {
-        // 階段 2：左眼黑眼圈 + 煙燻黑灰
-        ctx.fillStyle = 'rgba(30, 27, 75, 0.45)';
+        ctx.fillStyle = 'rgba(30, 27, 75, 0.48)';
         ctx.beginPath();
         ctx.ellipse(-24, headY - 8, 18, 12, -0.2, 0, Math.PI * 2);
         ctx.fill();
@@ -236,51 +253,72 @@
         ctx.fill();
       }
       if (hpRatio < 0.25) {
-        // 階段 3：全身狼狽煙燻 + 額頭腫包
         ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
         ctx.fillRect(-headR, headY - headR, headR * 2, headR * 2);
       }
-
-      // 命中閃白
       if (boss.hitFlash > 0) {
         ctx.fillStyle = `rgba(255, 255, 255, ${boss.hitFlash * 0.65})`;
         ctx.fillRect(-headR, headY - headR, headR * 2, headR * 2);
       }
       ctx.restore();
 
-      // 頭像外框
       ctx.lineWidth = 4;
-      ctx.strokeStyle = boss.hitFlash > 0 ? '#ef4444' : '#f8fafc';
+      ctx.strokeStyle = boss.staggerTimer > 0 ? '#facc15' : boss.hitFlash > 0 ? '#ef4444' : '#f8fafc';
       ctx.beginPath();
       ctx.arc(0, headY, headR, 0, Math.PI * 2);
       ctx.stroke();
 
-      // 受傷 OK 繃 (Band-Aid) 貼圖
-      if (hpRatio < 0.72) {
-        this._drawBandAid(ctx, 26, headY + 12, -0.45);
-      }
-      if (hpRatio < 0.4) {
-        this._drawBandAid(ctx, -28, headY - 26, 0.5);
-      }
+      if (hpRatio < 0.72) this._drawBandAid(ctx, 26, headY + 12, -0.45);
+      if (hpRatio < 0.4) this._drawBandAid(ctx, -28, headY - 26, 0.5);
 
-      // 低血量 / KO 頭頂暈眩旋轉星星
-      if (hpRatio < 0.35) {
-        const t = performance.now() * 0.006;
+      if (hpRatio < 0.35 || boss.staggerTimer > 0) {
+        const t = performance.now() * 0.008;
         for (let i = 0; i < 3; i++) {
           const ang = t + (i * Math.PI * 2) / 3;
-          const sx = Math.cos(ang) * 52;
-          const sy = headY - headR - 18 + Math.sin(ang) * 10;
           ctx.font = '20px sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillText('⭐', sx, sy);
+          ctx.fillText('⭐', Math.cos(ang) * 52, headY - headR - 18 + Math.sin(ang) * 10);
         }
       }
 
-      // 敵人憤怒氣泡台詞
+      // 漫畫爆炸鋸齒框台詞
       if (boss.speechTimer > 0 && boss.speechText) {
-        this._drawSpeechBubble(ctx, 85, headY - 45, boss.speechText, '#ffffff', '#0f172a');
+        this._drawMangaShoutBubble(ctx, 48, headY - 68, boss.speechText);
       }
 
+      ctx.restore();
+    }
+
+    _drawMangaShoutBubble(ctx, x, y, text) {
+      ctx.save();
+      ctx.font = '900 15px "Microsoft JhengHei", sans-serif';
+      const tw = ctx.measureText(text).width + 32;
+      const bw = Math.max(110, tw);
+      const bh = 42;
+      ctx.translate(x, y);
+
+      // 鋸齒漫畫爆炸外框
+      ctx.fillStyle = '#fef08a';
+      ctx.strokeStyle = '#000000';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      const spikes = 12;
+      for (let i = 0; i < spikes; i++) {
+        const ang = (i / spikes) * Math.PI * 2;
+        const rMod = i % 2 === 0 ? 1.15 : 0.88;
+        const px = bw * 0.45 + Math.cos(ang) * (bw * 0.56) * rMod;
+        const py = Math.sin(ang) * (bh * 0.65) * rMod;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#0f172a';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, bw * 0.45, 1);
       ctx.restore();
     }
 
@@ -295,83 +333,170 @@
       ctx.roundRect(-16, -6, 32, 12, 4);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#fef3c7';
-      ctx.fillRect(-6, -5, 12, 10);
       ctx.restore();
     }
 
-    _drawMinion(ctx, m) {
+    _drawMinion(ctx, m, scale) {
       ctx.save();
       ctx.translate(m.x, m.y);
+      ctx.scale(scale, scale);
       if (m.hitFlash > 0) {
         ctx.translate((Math.random() - 0.5) * 10, (Math.random() - 0.5) * 8);
       }
 
-      // 陰影
       ctx.fillStyle = 'rgba(0,0,0,0.35)';
       ctx.beginPath();
-      ctx.ellipse(0, 74, 36, 10, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 74, 34, 9, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // 小弟身體
       ctx.fillStyle = m.hitFlash > 0 ? '#ffffff' : m.color;
       ctx.beginPath();
-      ctx.roundRect(-30, 8, 60, 66, 12);
+      ctx.roundRect(-28, 8, 56, 64, 12);
       ctx.fill();
       ctx.lineWidth = 2;
       ctx.strokeStyle = '#0f172a';
       ctx.stroke();
 
-      // 小弟頭部
       ctx.fillStyle = m.hitFlash > 0 ? '#fecaca' : '#fed7aa';
       ctx.beginPath();
-      ctx.arc(0, -18, 28, 0, Math.PI * 2);
+      ctx.arc(0, -18, 26, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      // 墨鏡/憤怒表情
       ctx.fillStyle = '#0f172a';
-      ctx.fillRect(-18, -26, 14, 8);
-      ctx.fillRect(4, -26, 14, 8);
-      ctx.fillRect(-4, -24, 8, 3);
+      ctx.fillRect(-16, -25, 12, 7);
+      ctx.fillRect(4, -25, 12, 7);
 
-      // 小弟名稱與血條
       ctx.fillStyle = '#0f172a';
-      ctx.fillRect(-32, -62, 64, 8);
+      ctx.fillRect(-30, -58, 60, 7);
       ctx.fillStyle = '#f97316';
-      ctx.fillRect(-31, -61, 62 * Math.max(0, m.hp / m.maxHp), 6);
+      ctx.fillRect(-29, -57, 58 * Math.max(0, m.hp / m.maxHp), 5);
 
-      ctx.font = 'bold 13px "Microsoft JhengHei", sans-serif';
+      ctx.font = 'bold 12px "Microsoft JhengHei", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#f8fafc';
       ctx.strokeStyle = '#000000';
       ctx.lineWidth = 3;
-      ctx.strokeText(m.name, 0, -68);
-      ctx.fillText(m.name, 0, -68);
+      ctx.strokeText(m.name, 0, -64);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillText(m.name, 0, -64);
+      ctx.restore();
+    }
+
+    /**
+     * 繪製勇者鬥惡龍風格元素魔法彈幕 (含黃金彈反時機圈)
+     */
+    _drawMagicProjectile(ctx, ep, uiScale) {
+      const s = (0.45 + ep.z * 1.2) * uiScale;
+      const spell = ep.spell;
+      const t = performance.now() * 0.01;
+
+      ctx.save();
+      ctx.translate(ep.x, ep.y);
+      ctx.scale(s, s);
+
+      // 外層光暈
+      ctx.shadowColor = spell.glowColor;
+      ctx.shadowBlur = 24;
+
+      // 旋轉魔法陣外環
+      ctx.save();
+      ctx.rotate(t);
+      ctx.strokeStyle = spell.midColor;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, 32, 0, Math.PI * 1.4);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, 26, Math.PI, Math.PI * 2.4);
+      ctx.stroke();
+      ctx.restore();
+
+      // 元素核心球體
+      const grad = ctx.createRadialGradient(0, 0, 3, 0, 0, 24);
+      grad.addColorStop(0, spell.coreColor);
+      grad.addColorStop(0.55, spell.midColor);
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, 26, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 隻狼彈反黃金提示圈 (進入可彈反距離 z >= 0.62)
+      if (ep.z >= 0.62) {
+        const pulse = 1 + Math.sin(t * 2.5) * 0.14;
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(0, 0, 42 * pulse, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.font = '900 13px "Microsoft JhengHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fef08a';
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 3;
+        ctx.strokeText('⚔️ 可彈反!', 0, -46);
+        ctx.fillText('⚔️ 可彈反!', 0, -46);
+      }
+
+      // 職場詛咒標籤
+      ctx.font = '900 13px "Microsoft JhengHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#000000';
+      ctx.strokeText(ep.label, 0, 36);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(ep.label, 0, 36);
 
       ctx.restore();
     }
 
-    _drawEnemyProjectile(ctx, ep) {
-      const scale = 0.45 + ep.z * 1.15;
+    _drawReflectedProjectile(ctx, rp, uiScale) {
+      const s = (1.15 - rp.progress * 0.55) * uiScale;
       ctx.save();
-      ctx.translate(ep.x, ep.y);
-      ctx.scale(scale, scale);
-
-      // 飛來的文字攻擊氣泡 (可射爆)
-      ctx.fillStyle = '#ef4444';
-      ctx.strokeStyle = '#fef08a';
-      ctx.lineWidth = 3;
+      ctx.translate(rp.x, rp.y);
+      ctx.scale(s, s);
+      ctx.shadowColor = '#facc15';
+      ctx.shadowBlur = 28;
+      ctx.fillStyle = '#fef08a';
       ctx.beginPath();
-      ctx.roundRect(-58, -18, 116, 36, 10);
+      ctx.arc(0, 0, 26, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = '#f97316';
+      ctx.lineWidth = 5;
       ctx.stroke();
+      ctx.restore();
+    }
 
-      ctx.font = 'bold 14px "Microsoft JhengHei", sans-serif';
+    _drawParrySlash(ctx, w, h, timer, isSuccess) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, timer * 4);
+      const cx = w * 0.5;
+      const cy = h * 0.66;
+      ctx.strokeStyle = isSuccess ? '#facc15' : '#38bdf8';
+      ctx.shadowColor = isSuccess ? '#facc15' : '#38bdf8';
+      ctx.shadowBlur = 28;
+      ctx.lineWidth = isSuccess ? 14 : 8;
+      ctx.beginPath();
+      ctx.arc(cx, cy + 40, Math.min(w, h) * 0.28, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    _drawMangaSfx(ctx, ms) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, (ms.life / ms.maxLife) * 1.4);
+      ctx.translate(ms.x, ms.y);
+      ctx.rotate(ms.angle);
+      const pop = 1 + (1 - ms.life / ms.maxLife) * 0.25;
+      ctx.scale(pop, pop);
+      ctx.font = `900 ${ms.size}px "Microsoft JhengHei", sans-serif`;
       ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#ffffff';
-      ctx.fillText(ep.label, 0, 1);
+      ctx.lineWidth = 7;
+      ctx.strokeStyle = '#000000';
+      ctx.strokeText(ms.text, 0, 0);
+      ctx.fillStyle = ms.color;
+      ctx.fillText(ms.text, 0, 0);
       ctx.restore();
     }
 
@@ -390,7 +515,6 @@
         ctx.beginPath();
         ctx.arc(0, -14, 12, 0, Math.PI * 2);
         ctx.fill();
-        // 尾焰
         ctx.fillStyle = '#facc15';
         ctx.beginPath();
         ctx.arc(0, 22, 10 + Math.random() * 6, 0, Math.PI * 2);
@@ -404,13 +528,6 @@
         ctx.strokeStyle = '#bef264';
         ctx.lineWidth = 3;
         ctx.stroke();
-      } else if (proj.type === 'plasma') {
-        ctx.fillStyle = '#22d3ee';
-        ctx.shadowColor = '#22d3ee';
-        ctx.shadowBlur = 16;
-        ctx.beginPath();
-        ctx.arc(0, 0, 10, 0, Math.PI * 2);
-        ctx.fill();
       }
       ctx.restore();
     }
@@ -433,29 +550,7 @@
       ctx.restore();
     }
 
-    _drawSpeechBubble(ctx, x, y, text, bgColor, textColor) {
-      ctx.save();
-      ctx.font = 'bold 15px "Microsoft JhengHei", sans-serif';
-      const tw = ctx.measureText(text).width + 24;
-      ctx.fillStyle = bgColor;
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.roundRect(x, y - 20, tw, 38, 12);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = textColor;
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(text, x + 12, y);
-      ctx.restore();
-    }
-
-    /**
-     * 繪製第一人稱雙手與武器視角 (Viewmodel)
-     */
-    _drawFirstPersonWeapon(ctx, w, h, state) {
+    _drawFirstPersonWeapon(ctx, w, h, state, uiScale) {
       const weapon = state.currentWeapon;
       const swayX = (state.mouseX - w * 0.5) * 0.04;
       const swayY = (state.mouseY - h * 0.5) * 0.03;
@@ -465,78 +560,65 @@
       ctx.save();
 
       if (weapon.id === 'melee') {
-        // 雙手連拳視角 (左右雙手)
-        const leftPunch = state.meleeSide === 0 ? recoil * 2.2 : 0;
-        const rightPunch = state.meleeSide === 1 ? recoil * 2.2 : 0;
-
-        // 左拳
-        this._drawHandFist(ctx, w * 0.24 + swayX, h - 40 + bob - leftPunch, -0.2, false);
-        // 右手拿藍白拖
-        this._drawHandFist(ctx, w * 0.74 + swayX, h - 36 + bob - rightPunch, 0.25, true);
+        const leftPunch = state.meleeSide === 0 ? recoil * 2.1 : 0;
+        const rightPunch = state.meleeSide === 1 ? recoil * 2.1 : 0;
+        this._drawHandFist(ctx, w * 0.25 + swayX, h - 24 + bob - leftPunch, -0.2, false, uiScale);
+        this._drawHandFist(ctx, w * 0.75 + swayX, h - 20 + bob - rightPunch, 0.25, true, uiScale);
       } else {
-        // 單手 / 雙手持槍視角 (右下角往準星方向指)
-        const baseX = w * 0.73 + swayX + recoil * 0.4;
-        const baseY = h - 20 + swayY + bob + recoil * 0.95;
+        const baseX = w * 0.72 + swayX + recoil * 0.35;
+        const baseY = h - 10 + swayY + bob + recoil * 0.9;
         const aimAngle = Math.atan2(state.mouseY - baseY, state.mouseX - baseX) + Math.PI * 0.5;
 
         ctx.translate(baseX, baseY);
+        ctx.scale(uiScale, uiScale);
         ctx.rotate(aimAngle * 0.35 - recoil * 0.008);
 
-        // 槍口火焰
         if (state.muzzleFlash > 0) {
           ctx.fillStyle = weapon.id === 'plasma' || weapon.id === 'railgun' ? '#22d3ee' : '#fde047';
           ctx.beginPath();
-          ctx.arc(0, -155, 28 * state.muzzleFlash + Math.random() * 10, 0, Math.PI * 2);
+          ctx.arc(0, -145, 26 * state.muzzleFlash + Math.random() * 8, 0, Math.PI * 2);
           ctx.fill();
         }
 
-        // 依武器類型繪製高辨識度第一人稱模型
         if (weapon.id === 'rpg') {
-          // 火箭筒管身
           ctx.fillStyle = '#3f6212';
-          ctx.fillRect(-26, -150, 52, 190);
-          ctx.fillStyle = '#78350f';
-          ctx.fillRect(-30, -90, 60, 45);
+          ctx.fillRect(-24, -140, 48, 175);
           ctx.fillStyle = '#ef4444';
           ctx.beginPath();
-          ctx.arc(0, -155, 20, Math.PI, 0);
+          ctx.arc(0, -145, 18, Math.PI, 0);
           ctx.fill();
         } else if (weapon.id === 'plasma' || weapon.id === 'railgun') {
-          // 未來科技武器 (發光能量條)
           ctx.fillStyle = '#0f172a';
           ctx.strokeStyle = weapon.color;
           ctx.lineWidth = 3;
           ctx.beginPath();
-          ctx.roundRect(-20, -145, 40, 175, 8);
+          ctx.roundRect(-18, -135, 36, 160, 8);
           ctx.fill();
           ctx.stroke();
           ctx.fillStyle = weapon.color;
-          ctx.fillRect(-5, -135, 10, 110);
+          ctx.fillRect(-4, -125, 8, 95);
         } else if (weapon.id === 'grenade') {
-          // 手拿手榴彈
           ctx.fillStyle = '#3f6212';
           ctx.beginPath();
-          ctx.arc(0, -85, 34, 0, Math.PI * 2);
+          ctx.arc(0, -78, 30, 0, Math.PI * 2);
           ctx.fill();
           ctx.strokeStyle = '#bef264';
           ctx.lineWidth = 3;
           ctx.stroke();
         } else {
-          // 現代槍械 (手槍/衝鋒槍/霰彈槍/步槍)
-          const barrelW = weapon.id === 'pistol' ? 22 : weapon.id === 'shotgun' ? 30 : 26;
-          const barrelH = weapon.id === 'pistol' ? 120 : 165;
+          const barrelW = weapon.id === 'pistol' ? 20 : weapon.id === 'shotgun' ? 28 : 24;
+          const barrelH = weapon.id === 'pistol' ? 110 : 150;
           ctx.fillStyle = '#1e293b';
-          ctx.fillRect(-barrelW / 2, -barrelH, barrelW, barrelH + 20);
+          ctx.fillRect(-barrelW / 2, -barrelH, barrelW, barrelH + 18);
           ctx.fillStyle = '#475569';
-          ctx.fillRect(-barrelW / 2 + 4, -barrelH + 10, barrelW - 8, barrelH - 30);
+          ctx.fillRect(-barrelW / 2 + 4, -barrelH + 10, barrelW - 8, barrelH - 28);
         }
 
-        // 持槍右手手套
         ctx.fillStyle = '#fde68a';
         ctx.strokeStyle = '#0f172a';
         ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.roundRect(-22, -25, 44, 65, 14);
+        ctx.roundRect(-20, -22, 40, 58, 12);
         ctx.fill();
         ctx.stroke();
       }
@@ -544,28 +626,27 @@
       ctx.restore();
     }
 
-    _drawHandFist(ctx, x, y, angle, hasSlipper) {
+    _drawHandFist(ctx, x, y, angle, hasSlipper, scale) {
       ctx.save();
       ctx.translate(x, y);
+      ctx.scale(scale, scale);
       ctx.rotate(angle);
       if (hasSlipper) {
-        // 藍白拖武器
         ctx.fillStyle = '#ffffff';
         ctx.strokeStyle = '#2563eb';
         ctx.lineWidth = 5;
         ctx.beginPath();
-        ctx.roundRect(-34, -145, 68, 120, 26);
+        ctx.roundRect(-30, -132, 60, 108, 22);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = '#2563eb';
-        ctx.fillRect(-30, -100, 60, 24);
+        ctx.fillRect(-26, -92, 52, 20);
       }
-      // 拳頭
       ctx.fillStyle = '#fde68a';
       ctx.strokeStyle = '#0f172a';
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.roundRect(-36, -45, 72, 95, 22);
+      ctx.roundRect(-32, -40, 64, 82, 20);
       ctx.fill();
       ctx.stroke();
       ctx.restore();
@@ -579,8 +660,6 @@
 
       ctx.save();
       ctx.translate(x, y);
-
-      // 準心四線
       ctx.strokeStyle = color;
       ctx.lineWidth = 2.5;
       ctx.beginPath();
@@ -599,21 +678,18 @@
       ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
       ctx.fill();
 
-      // Hit-Marker 命中叉叉回饋
       if (state.hitMarkerTimer > 0) {
         ctx.strokeStyle = state.hitMarkerCrit ? '#facc15' : '#ef4444';
         ctx.lineWidth = state.hitMarkerCrit ? 4 : 2.5;
-        const r1 = 6;
-        const r2 = 16;
         ctx.beginPath();
-        ctx.moveTo(-r2, -r2);
-        ctx.lineTo(-r1, -r1);
-        ctx.moveTo(r2, -r2);
-        ctx.lineTo(r1, -r1);
-        ctx.moveTo(-r2, r2);
-        ctx.lineTo(-r1, r1);
-        ctx.moveTo(r2, r2);
-        ctx.lineTo(r1, r1);
+        ctx.moveTo(-16, -16);
+        ctx.lineTo(-6, -6);
+        ctx.moveTo(16, -16);
+        ctx.lineTo(6, -6);
+        ctx.moveTo(-16, 16);
+        ctx.lineTo(-6, 6);
+        ctx.moveTo(16, 16);
+        ctx.lineTo(6, 6);
         ctx.stroke();
       }
 

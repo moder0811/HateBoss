@@ -1,6 +1,7 @@
 * {
   box-sizing: border-box;
   user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 body, html {
@@ -18,6 +19,7 @@ body, html {
   position: relative;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
 }
 
@@ -26,45 +28,46 @@ body, html {
   width: 100%;
   height: 100%;
   cursor: none;
+  touch-action: none;
 }
 
-/* 頂部 Boss 血條與功能列 */
+/* 極簡頂部 HUD (手機/桌面皆不遮擋) */
 .top-hud {
   position: absolute;
-  top: 14px;
-  left: 20px;
-  right: 20px;
+  top: 10px;
+  left: 10px;
+  right: 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 8px;
   pointer-events: none;
 }
 
 .boss-bar-wrap {
   flex: 1;
-  max-width: 680px;
+  max-width: 520px;
   margin: 0 auto;
-  background: rgba(15, 23, 42, 0.82);
-  border: 2px solid #475569;
-  border-radius: 12px;
-  padding: 8px 14px;
-  backdrop-filter: blur(8px);
+  background: rgba(15, 23, 42, 0.72);
+  border: 1.5px solid rgba(71, 85, 105, 0.8);
+  border-radius: 10px;
+  padding: 5px 10px;
+  backdrop-filter: blur(6px);
 }
 
 .boss-bar-header {
   display: flex;
   justify-content: space-between;
   font-weight: 800;
-  font-size: 15px;
-  margin-bottom: 5px;
+  font-size: 12px;
+  margin-bottom: 3px;
   color: #fecaca;
 }
 
 .bar-track {
   width: 100%;
-  height: 14px;
-  background: #1e293b;
+  height: 9px;
+  background: rgba(30, 41, 59, 0.85);
   border-radius: 999px;
   overflow: hidden;
 }
@@ -74,63 +77,72 @@ body, html {
   transition: width 0.08s linear;
 }
 
-.boss-fill {
-  background: linear-gradient(90deg, #dc2626, #f97316);
-}
-
-.hp-fill {
-  background: linear-gradient(90deg, #16a34a, #4ade80);
-}
-
-.sp-fill {
-  background: linear-gradient(90deg, #0284c7, #22d3ee);
-}
+.boss-fill { background: linear-gradient(90deg, #dc2626, #f97316); }
+.hp-fill { background: linear-gradient(90deg, #16a34a, #4ade80); }
+.sp-fill { background: linear-gradient(90deg, #0284c7, #22d3ee); }
 
 .hud-actions {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   pointer-events: auto;
 }
 
 .hud-btn {
-  background: rgba(15, 23, 42, 0.85);
+  background: rgba(15, 23, 42, 0.75);
   color: #f8fafc;
   border: 1px solid #475569;
   border-radius: 8px;
-  padding: 7px 12px;
+  padding: 6px 9px;
+  font-size: 13px;
   font-weight: 700;
   cursor: pointer;
 }
 
-.hud-btn:hover {
-  border-color: #38bdf8;
-  background: #1e293b;
+/* 連擊徽章 */
+.combo-badge {
+  position: absolute;
+  top: 66px;
+  right: 14px;
+  background: linear-gradient(135deg, #facc15, #f97316);
+  color: #0f172a;
+  font-weight: 900;
+  font-size: 16px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 2px solid #000000;
+  box-shadow: 0 4px 12px rgba(250, 204, 21, 0.4);
+  transform: rotate(-4deg);
+  pointer-events: none;
 }
 
-/* 底部我方狀態與武器列 */
+.combo-badge.hidden {
+  display: none;
+}
+
+/* 極簡底部 HUD：左下狀態條 + 右下武器輪盤/彈反鈕 */
 .bottom-hud {
   position: absolute;
-  bottom: 14px;
-  left: 20px;
-  right: 20px;
+  bottom: 12px;
+  left: 12px;
+  right: 12px;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 16px;
+  gap: 10px;
   pointer-events: none;
 }
 
 .player-stats {
-  width: 260px;
-  background: rgba(15, 23, 42, 0.85);
-  border: 2px solid #334155;
-  border-radius: 12px;
-  padding: 10px 12px;
-  backdrop-filter: blur(8px);
+  width: 170px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1.5px solid rgba(51, 65, 85, 0.85);
+  border-radius: 10px;
+  padding: 7px 10px;
+  backdrop-filter: blur(6px);
 }
 
 .stat-row {
-  margin-bottom: 8px;
+  margin-bottom: 5px;
 }
 
 .stat-row:last-child {
@@ -140,101 +152,57 @@ body, html {
 .stat-label {
   display: flex;
   justify-content: space-between;
-  font-size: 12px;
-  font-weight: 800;
-  margin-bottom: 3px;
-}
-
-.controls-hint {
   font-size: 11px;
-  color: #94a3b8;
-  margin-top: 6px;
+  font-weight: 800;
+  margin-bottom: 2px;
 }
 
-.weapon-center {
+.bottom-actions {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   pointer-events: auto;
 }
 
-.current-weapon-tag {
-  background: rgba(15, 23, 42, 0.88);
-  border: 1px solid #38bdf8;
-  padding: 4px 12px;
+.wheel-pill-btn {
+  background: rgba(15, 23, 42, 0.85);
+  border: 2px solid #38bdf8;
+  color: #f8fafc;
+  padding: 10px 14px;
   border-radius: 999px;
   font-size: 13px;
   font-weight: 800;
-  color: #e0f2fe;
-}
-
-.weapon-hotbar {
-  display: flex;
-  gap: 6px;
-  background: rgba(15, 23, 42, 0.85);
-  padding: 6px;
-  border-radius: 12px;
-  border: 1px solid #334155;
-}
-
-.hotbar-slot {
-  position: relative;
-  width: 68px;
-  padding: 6px 4px;
-  border-radius: 8px;
-  border: 1px solid #334155;
-  background: #0f172a;
-  color: #cbd5e1;
   cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
+  box-shadow: 0 4px 14px rgba(56, 189, 248, 0.3);
 }
 
-.hotbar-slot.active {
-  border-color: #facc15;
-  background: #1e293b;
-  color: #ffffff;
-  box-shadow: 0 0 12px rgba(250, 204, 21, 0.45);
+.parry-btn {
+  background: linear-gradient(135deg, #facc15, #eab308);
+  border: 2px solid #000000;
+  color: #0f172a;
+  padding: 10px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(250, 204, 21, 0.45);
 }
 
-.slot-num {
-  position: absolute;
-  top: 2px;
-  left: 5px;
-  font-size: 10px;
-  font-weight: 800;
-  color: #94a3b8;
-}
-
-.slot-icon {
-  font-size: 20px;
-}
-
-.slot-name {
-  font-size: 10px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.slot-sp {
-  font-size: 9px;
-  color: #22d3ee;
-  font-weight: 800;
+.parry-btn:active {
+  transform: scale(0.92);
 }
 
 /* 彈窗共通 */
 .modal {
   position: fixed;
   inset: 0;
-  background: rgba(2, 6, 23, 0.84);
+  background: rgba(2, 6, 23, 0.82);
   backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 50;
+  padding: 12px;
 }
 
 .modal.hidden {
@@ -242,37 +210,58 @@ body, html {
 }
 
 .modal-card {
-  width: min(620px, 92vw);
+  width: min(580px, 100%);
+  max-height: 92vh;
+  overflow-y: auto;
   background: #0f172a;
   border: 2px solid #38bdf8;
   border-radius: 16px;
-  padding: 24px;
+  padding: 20px;
   box-shadow: 0 25px 50px rgba(0, 0, 0, 0.7);
 }
 
 .modal-card h1, .modal-card h2 {
   margin-top: 0;
+  font-size: 20px;
   color: #f8fafc;
 }
 
 .setup-grid {
   display: grid;
-  grid-template-columns: 160px 1fr;
-  gap: 20px;
+  grid-template-columns: 140px 1fr;
+  gap: 16px;
   align-items: center;
-  margin-bottom: 18px;
+  margin-bottom: 16px;
+}
+
+@media (max-width: 560px) {
+  .setup-grid {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+  .player-stats {
+    width: 142px;
+    padding: 6px 8px;
+  }
+  .wheel-pill-btn, .parry-btn {
+    padding: 9px 11px;
+    font-size: 12px;
+  }
+  .wheel-pill-btn small {
+    display: none;
+  }
 }
 
 .face-preview-box {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 #facePreview {
-  width: 140px;
-  height: 140px;
+  width: 120px;
+  height: 120px;
   border-radius: 50%;
   object-fit: cover;
   border: 4px solid #facc15;
@@ -281,17 +270,18 @@ body, html {
 
 .persona-group {
   display: flex;
-  gap: 8px;
-  margin-bottom: 12px;
+  gap: 6px;
+  margin-bottom: 10px;
 }
 
 .persona-btn {
   flex: 1;
-  padding: 10px 8px;
+  padding: 8px 6px;
   border-radius: 8px;
   border: 2px solid #334155;
   background: #1e293b;
   color: #cbd5e1;
+  font-size: 13px;
   font-weight: 800;
   cursor: pointer;
 }
@@ -304,15 +294,15 @@ body, html {
 
 .field-label {
   display: block;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
-  margin: 10px 0 6px;
+  margin: 8px 0 5px;
   color: #cbd5e1;
 }
 
 input[type="text"] {
   width: 100%;
-  padding: 9px 12px;
+  padding: 8px 10px;
   border-radius: 8px;
   border: 1px solid #475569;
   background: #1e293b;
@@ -324,22 +314,19 @@ input[type="text"] {
   display: flex;
   gap: 8px;
   align-items: center;
+  flex-wrap: wrap;
 }
 
 .primary-btn {
   width: 100%;
-  padding: 14px;
+  padding: 13px;
   border: none;
   border-radius: 10px;
   background: linear-gradient(90deg, #ef4444, #f97316);
   color: #ffffff;
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 900;
   cursor: pointer;
-}
-
-.primary-btn:hover {
-  filter: brightness(1.1);
 }
 
 .secondary-btn {
@@ -352,59 +339,90 @@ input[type="text"] {
   font-weight: 700;
 }
 
-/* GTA 武器輪盤 */
-.wheel-card {
-  width: min(820px, 94vw);
+/* GTA6 風格 360 度環狀武器輪盤 */
+.wheel-backdrop {
+  background: rgba(2, 6, 23, 0.72);
 }
 
-.wheel-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
-  margin-top: 12px;
+.radial-wheel-wrap {
+  position: relative;
+  width: min(390px, 92vw);
+  height: min(390px, 92vw);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.wheel-card-btn, .wheel-card .wheel-card {
-  background: #1e293b;
+.radial-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
 }
 
-button.wheel-card {
-  width: auto;
-  text-align: left;
-  padding: 12px;
-  border-radius: 12px;
-  border: 2px solid #334155;
-  background: #1e293b;
-  color: #f8fafc;
+.radial-slice path {
+  fill: rgba(15, 23, 42, 0.88);
+  stroke: rgba(56, 189, 248, 0.55);
+  stroke-width: 2;
   cursor: pointer;
+  transition: fill 0.12s, transform 0.12s;
 }
 
-button.wheel-card:hover {
-  border-color: #22d3ee;
-  background: #334155;
+.radial-slice:hover path,
+.radial-slice.active path {
+  fill: rgba(30, 58, 138, 0.92);
+  stroke: #facc15;
+  stroke-width: 3;
 }
 
-.wheel-cat {
-  font-size: 11px;
+.radial-icon {
+  font-size: 22px;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  pointer-events: none;
+}
+
+.radial-label {
+  font-size: 10.5px;
   font-weight: 800;
-  color: #38bdf8;
+  fill: #e2e8f0;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  pointer-events: none;
 }
 
-.wheel-icon {
-  font-size: 26px;
-  margin: 4px 0;
+.radial-hub {
+  position: absolute;
+  width: 134px;
+  height: 134px;
+  border-radius: 50%;
+  background: rgba(2, 6, 23, 0.92);
+  border: 2px solid #facc15;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 10px;
+  pointer-events: none;
 }
 
-.wheel-title {
+.hub-title {
+  font-size: 12px;
   font-weight: 900;
-  font-size: 14px;
+  color: #f8fafc;
   margin-bottom: 4px;
 }
 
-.wheel-desc {
-  font-size: 12px;
+.hub-desc {
+  font-size: 10px;
+  color: #38bdf8;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.hub-hint {
+  font-size: 9px;
   color: #94a3b8;
-  line-height: 1.4;
 }
 
 .result-stats {
@@ -413,7 +431,7 @@ button.wheel-card:hover {
   padding: 14px;
   margin: 14px 0 18px;
   line-height: 1.9;
-  font-size: 15px;
+  font-size: 14px;
 }
 
 .result-actions {

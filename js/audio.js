@@ -257,6 +257,36 @@
       this._playTone({ type: 'sine', freqStart: 1200, freqEnd: 480, duration: 0.12, gain: 0.35 });
     }
 
+    /**
+     * 隻狼式金屬打鐵彈反音效 (清脆高頻金屬共鳴 + 衝擊)
+     */
+    playParryClang() {
+      this.init();
+      // 雙重失諧金屬共鳴 (模擬太刀互擊清脆鐵聲)
+      this._playTone({ type: 'triangle', freqStart: 2450, freqEnd: 1780, duration: 0.24, gain: 0.7 });
+      this._playTone({ type: 'sine', freqStart: 3680, freqEnd: 2950, duration: 0.28, gain: 0.5 });
+      this._playTone({ type: 'sawtooth', freqStart: 920, freqEnd: 420, duration: 0.12, gain: 0.45 });
+      this._playNoise({ duration: 0.06, filterType: 'highpass', freqStart: 4200, freqEnd: 2000, gain: 0.55 });
+    }
+
+    /**
+     * 勇者鬥惡龍元素施法音效
+     */
+    playMagicCast() {
+      this.init();
+      this._playTone({ type: 'sine', freqStart: 380, freqEnd: 1120, duration: 0.18, gain: 0.24 });
+      this._playTone({ type: 'triangle', freqStart: 560, freqEnd: 1480, duration: 0.16, gain: 0.18, delay: 0.04 });
+    }
+
+    /**
+     * Boss 破防暈眩音效
+     */
+    playStagger() {
+      this.init();
+      this._playTone({ type: 'sawtooth', freqStart: 260, freqEnd: 65, duration: 0.35, gain: 0.65 });
+      this._playTone({ type: 'triangle', freqStart: 880, freqEnd: 440, duration: 0.25, gain: 0.4, delay: 0.05 });
+    }
+
     playPlayerHurt() {
       this.init();
       this._playTone({ type: 'sawtooth', freqStart: 180, freqEnd: 55, duration: 0.22, gain: 0.6 });
