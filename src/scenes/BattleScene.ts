@@ -1,0 +1,1357 @@
+import Phaser from 'phaser';
+import { SoundEngine } from '../audio/SoundEngine';
+import { PERSONAS, PersonaId } from '../data/personas';
+import { getWeaponSvgHtml, WEAPONS, WeaponDef } from '../data/weapons';
+import { BossEntity } from '../entities/BossEntity';
+
+interface MagicSpellTheme {
+  label: string;
+  textureKey: string;
+  tint: number;
+  textColor: string;
+  damage: number;
+}
+
+const WORKPLACE_SPELLS: MagicSpellTheme[] = [
+  { label: '🔥 炎上・急件火球!!', textureKey: 'vfx_fire_orb', tint: 0xffffff, textColor: '#fb923c', damage: 15 },
+  { label: '⚡ 雷擊・凌晨三點OnCall!!', textureKey: 'vfx_lightning_orb', tint: 0xffffff, textColor: '#38bdf8', damage: 16 },
+  { label: '❄️ 冰封・年終凍薪咒!!', textureKey: 'vfx_lightning_orb', tint: 0x67e8f9, textColor: '#22d3ee', damage: 14 },
+  { label: '💀 絕望・無薪責任制!!', textureKey: 'vfx_fire_orb', tint: 0xd946ef, textColor: '#c084fc', damage: 18 },
+];
+
+interface IncomingProjectile {
+  kind: 'magic' | 'missile' | 'heavyPierce';
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  z: number;
+  speedZ: number;
+  damage: number;
+  hp: number;
+  parryable: boolean;
+  piercesCover: boolean;
+  drainSp: boolean;
+  gfx: Phaser.GameObjects.Container;
+  vfxSprite?: Phaser.GameObjects.Image;
+  parryHint?: Phaser.GameObjects.Text;
+  trailColor?: number;
+}
+
+interface RedCircleWeakpoint {
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  radius: number;
+  gfx: Phaser.GameObjects.Container;
+}
+
+interface MinionUnit {
+  x: number;
+  y: number;
+  vx: number;
+  hp: number;
+  maxHp: number;
+  attackTimer: number;
+  isDecoy: boolean;
+  sprite: Phaser.GameObjects.Image;
+  hpFill: Phaser.GameObjects.Rectangle;
+}
+
+/**
+ * 商業級 2D 垂直切片主戰鬥場景 (Phaser 3 WebGL + 真實精靈貼圖 + 5 大 Boss)
+ */
+export class BattleScene extends Phaser.Scene {
+  public readonly audio = new SoundEngine();
+
+  private boss!: BossEntity;
+  private selectedPersonaId: PersonaId = 'boss';
+  private bossName = '陳總 / 慣老闆';
+  private customFaceDataUrl: string | null = null;
+  private started = false;
+  private paused = false;
+  private wheelOpen = false;
+
+  private playerHp = 150;
+  private readonly maxPlayerHp = 150;
+  private coverHp = 150;
+  private readonly maxCoverHp = 150;
+  private playerSp = 100;
+  private readonly maxPlayerSp = 100;
+  private inCover = true;
+  private coverHoldTime = 0;
+
+  private dodgeOffset = 0;
+  private dodgeIframeTimer = 0;
+  private dodgeCooldown = 0;
+
+  private currentWeapon: WeaponDef = WEAPONS[1];
+  private magAmmo: Record<string, number> = {};
+  private reloadTimer = 0;
+  private isReloading = false;
+  private sealedWeaponId: string | null = null;
+  private sealTimer = 0;
+  private fireCooldown = 0;
+  private pointerDown = false;
+  private aimX = 640;
+  private aimY = 300;
+  private meleeSide = 0;
+
+  private parryWindow = 0;
+  private parryCooldown = 0;
+  private hitStopTimer = 0;
+
+  private projectiles: IncomingProjectile[] = [];
+  private redCircles: RedCircleWeakpoint[] = [];
+  private redCircleTimer = 0;
+  private minions: MinionUnit[] = [];
+
+  private coverOverlay!: Phaser.GameObjects.Rectangle;
+  private vignetteGfx!: Phaser.GameObjects.Graphics;
+  private weaponGfx!: Phaser.GameObjects.Container;
+  private leftFistGfx!: Phaser.GameObjects.Container;
+  private rightFistGfx!: Phaser.GameObjects.Container;
+  private muzzleFlashGfx!: Phaser.GameObjects.Arc;
+  private crosshairGfx!: Phaser.GameObjects.Graphics;
+  private weaponRecoil = 0;
+  private weaponFlashTimer = 0;
+
+  private totalDamage = 0;
+  private parryCount = 0;
+  private battleElapsedSec = 0;
+  private bannerTimer = 0;
+  private coverBreakTimer = 0;
+  private battleToken = 0;
+  private activeFaceKey: string | null = null;
+
+  constructor() {
+    super({ key: 'BattleScene' });
+  }
+
+  public preload(): void {
+    this.load.image('bg_battlefield', 'assets/bg_battlefield.jpg');
+    this.load.image('boss_mecha', 'assets/boss_mecha_body.png');
+    this.load.image('boss_ceo', 'assets/boss_ceo_body.png');
+    this.load.image('boss_hr', 'assets/boss_hr_body.png');
+    this.load.image('boss_colleague', 'assets/boss_colleague_body.png');
+    this.load.image('boss_girlfriend', 'assets/boss_girlfriend_body.png');
+    this.load.image('minion_boss', 'assets/minion_boss.png');
+    this.load.image('minion_ceo', 'assets/minion_ceo.png');
+    this.load.image('minion_hr', 'assets/minion_hr.png');
+    this.load.image('minion_colleague', 'assets/minion_colleague.png');
+    this.load.image('minion_girlfriend', 'assets/minion_girlfriend.png');
+
+    // 真實生成去背遊戲精靈貼圖
+    this.load.image('vfx_fire_orb', 'assets/generated/vfx_fire_orb.png');
+    this.load.image('vfx_lightning_orb', 'assets/generated/vfx_lightning_orb.png');
+    this.load.image('vfx_heavy_slash', 'assets/generated/vfx_heavy_slash.png');
+    this.load.image('vfx_missile', 'assets/generated/vfx_missile.png');
+    this.load.image('fp_pistol', 'assets/generated/fp_pistol.png');
+    this.load.image('fp_rifle', 'assets/generated/fp_rifle.png');
+    this.load.image('fp_shotgun', 'assets/generated/fp_shotgun.png');
+    this.load.image('part_missile_pod', 'assets/generated/part_missile_pod.png');
+    this.load.image('part_arcane_core', 'assets/generated/part_arcane_core.png');
+  }
+
+  public create(): void {
+    const { width, height } = this.scale;
+
+    if (this.textures.exists('bg_battlefield')) {
+      const bg = this.add.image(width / 2, height / 2, 'bg_battlefield');
+      const scale = Math.max(width / bg.width, height / bg.height);
+      bg.setScale(scale).setAlpha(0.76);
+    } else {
+      this.add.rectangle(width / 2, height / 2, width, height, 0x111827);
+    }
+
+    const grid = this.add.graphics();
+    grid.lineStyle(1, 0x38bdf8, 0.16);
+    for (let i = -5; i <= 5; i++) {
+      grid.lineBetween(width / 2 + i * 70, height * 0.48, width / 2 + i * 310, height);
+    }
+
+    this.coverOverlay = this.add.rectangle(width / 2, height - 46, width + 140, 108, 0x18181b, 0.9).setDepth(20);
+    this.coverOverlay.setStrokeStyle(3, 0x38bdf8, 0.6);
+
+    // 螢幕邊緣情境暗角（低血量紅閃／掩體藍光）
+    this.vignetteGfx = this.add.graphics().setDepth(28);
+
+    this.weaponGfx = this.add.container(width * 0.72, height - 30).setDepth(25);
+    this.leftFistGfx = this.add.container(width * 0.28, height - 30).setDepth(25);
+    this.rightFistGfx = this.add.container(width * 0.72, height - 30).setDepth(25);
+    this.muzzleFlashGfx = this.add.circle(0, -138, 22, 0xfde047, 0).setDepth(26);
+    this.rebuildFirstPersonRig();
+
+    this.crosshairGfx = this.add.graphics().setDepth(32);
+
+    this.buildRadialWheel();
+    this.bindInputs();
+    this.bindDomControls();
+    this.updateFacePreview();
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && this.started && !this.paused) {
+        this.togglePause(true);
+      }
+    });
+  }
+
+  private createPresetFacePreviewUrl(personaId: PersonaId): string {
+    const c = document.createElement('canvas');
+    c.width = 160;
+    c.height = 160;
+    const ctx = c.getContext('2d')!;
+    const p = PERSONAS[personaId];
+    ctx.fillStyle = '#09090b';
+    ctx.fillRect(0, 0, 160, 160);
+    ctx.fillStyle = '#fde68a';
+    ctx.beginPath();
+    ctx.arc(80, 80, 62, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = `#${p.accentColor.toString(16).padStart(6, '0')}`;
+    ctx.fillRect(42, 62, 26, 12);
+    ctx.fillRect(92, 62, 26, 12);
+    ctx.fillStyle = '#18181b';
+    ctx.font = 'bold 20px "Microsoft JhengHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(p.title.slice(0, 3), 80, 118);
+    return c.toDataURL('image/png');
+  }
+
+  private updateFacePreview(): void {
+    const imgEl = document.getElementById('facePreview') as HTMLImageElement | null;
+    if (!imgEl) return;
+    imgEl.src = this.customFaceDataUrl || this.createPresetFacePreviewUrl(this.selectedPersonaId);
+  }
+
+  public startBattle(bossName: string): void {
+    const persona = PERSONAS[this.selectedPersonaId];
+    this.bossName = bossName.trim() || persona.defaultName;
+    this.audio.init();
+    this.tweens.killAll();
+    this.tweens.resumeAll();
+    this.clearEntities();
+    if (this.boss) this.boss.root.destroy();
+
+    const token = ++this.battleToken;
+    const { width, height } = this.scale;
+    this.playerHp = this.maxPlayerHp;
+    this.coverHp = this.maxCoverHp;
+    this.coverBreakTimer = 0;
+    this.playerSp = this.maxPlayerSp;
+    this.inCover = true;
+    this.coverHoldTime = 0;
+    this.dodgeOffset = 0;
+    this.dodgeIframeTimer = 0;
+    this.dodgeCooldown = 0;
+    this.pointerDown = false;
+    this.fireCooldown = 0;
+    this.parryWindow = 0;
+    this.parryCooldown = 0;
+    this.hitStopTimer = 0;
+    this.redCircleTimer = 0;
+    this.weaponRecoil = 0;
+    this.weaponFlashTimer = 0;
+    this.bannerTimer = 0;
+    this.sealedWeaponId = null;
+    this.sealTimer = 0;
+    this.totalDamage = 0;
+    this.parryCount = 0;
+    this.battleElapsedSec = 0;
+    this.paused = false;
+    this.wheelOpen = false;
+    this.started = true;
+    document.getElementById('tacticalBanner')?.classList.add('hidden');
+
+    for (const w of WEAPONS) {
+      this.magAmmo[w.id] = w.magSize;
+    }
+    this.selectWeapon(2);
+
+    const spawnBoss = (faceKey: string | null) => {
+      if (token !== this.battleToken || !this.started) return;
+      this.boss = new BossEntity(this, width / 2, height * 0.36, persona, faceKey, {
+        onFireMissiles: (ox, oy) => this.spawnMissileSalvo(ox, oy),
+        onFireMagic: (ox, oy, drainSp) => this.spawnMagicOrb(ox, oy, drainSp),
+        onFireHeavyPierce: (ox, oy) => this.spawnHeavyPierce(ox, oy),
+        onPhase2Trigger: () => this.handlePhase2(),
+        onPostureBreak: () => this.handlePostureBreak(),
+        onTelegraphBanner: (msg, isGold = false) => {
+          this.audio.playWarningBeep();
+          this.showBanner(msg, isGold, 2.2);
+        },
+        onSealWeapon: () => {
+          this.sealedWeaponId = this.currentWeapon.id;
+          this.sealTimer = 4.5;
+          this.showBanner(`🔒 扣薪 HR 封印了你的【${this.currentWeapon.shortName}】！按 [Q] 切槍！`, false, 3.0);
+        },
+        onSpawnDecoy: (dx, dy) => this.spawnDecoyClone(dx, dy),
+        onReflectPenalty: (dmg) => {
+          this.playerHp = Math.max(0, this.playerHp - dmg);
+          this.audio.playPlayerHurt();
+          this.spawnFloatingText(width / 2, height * 0.72, `💔 冷戰反傷 -${dmg} HP!`, '#f43f5e');
+          if (this.playerHp <= 0) this.finishBattle(false);
+        },
+      });
+      this.syncHud();
+    };
+
+    if (this.customFaceDataUrl) {
+      if (this.activeFaceKey && this.textures.exists(this.activeFaceKey)) {
+        this.textures.remove(this.activeFaceKey);
+      }
+      const faceKey = `custom_face_${Date.now()}`;
+      this.activeFaceKey = faceKey;
+      const img = new Image();
+      img.onload = () => {
+        if (token !== this.battleToken) return;
+        this.textures.addImage(faceKey, img);
+        spawnBoss(faceKey);
+      };
+      img.src = this.customFaceDataUrl;
+    } else {
+      spawnBoss(null);
+    }
+
+    document.getElementById('titleModal')?.classList.add('hidden');
+    document.getElementById('resultModal')?.classList.add('hidden');
+    document.getElementById('weaponWheelModal')?.classList.add('hidden');
+    document.getElementById('topHud')?.classList.remove('hidden');
+    document.getElementById('bottomHud')?.classList.remove('hidden');
+  }
+
+  private clearEntities(): void {
+    for (const p of this.projectiles) p.gfx.destroy();
+    for (const rc of this.redCircles) rc.gfx.destroy();
+    for (const m of this.minions) {
+      m.sprite.destroy();
+      m.hpFill.destroy();
+    }
+    this.projectiles = [];
+    this.redCircles = [];
+    this.minions = [];
+  }
+
+  private buildRadialWheel(): void {
+    const svg = document.getElementById('radialWheelSvg');
+    if (!svg) return;
+    svg.innerHTML = '';
+
+    const cx = 200;
+    const cy = 200;
+    const rOuter = 186;
+    const rInner = 82;
+    const count = WEAPONS.length;
+    const step = (Math.PI * 2) / count;
+    const ns = 'http://www.w3.org/2000/svg';
+
+    WEAPONS.forEach((w, idx) => {
+      const a0 = idx * step - Math.PI / 2 - step / 2;
+      const a1 = a0 + step;
+      const gap = 0.025;
+      const sa = a0 + gap;
+      const ea = a1 - gap;
+
+      const x1 = cx + Math.cos(sa) * rOuter;
+      const y1 = cy + Math.sin(sa) * rOuter;
+      const x2 = cx + Math.cos(ea) * rOuter;
+      const y2 = cy + Math.sin(ea) * rOuter;
+      const x3 = cx + Math.cos(ea) * rInner;
+      const y3 = cy + Math.sin(ea) * rInner;
+      const x4 = cx + Math.cos(sa) * rInner;
+      const y4 = cy + Math.sin(sa) * rInner;
+
+      const d = `M ${x1} ${y1} A ${rOuter} ${rOuter} 0 0 1 ${x2} ${y2} L ${x3} ${y3} A ${rInner} ${rInner} 0 0 0 ${x4} ${y4} Z`;
+
+      const g = document.createElementNS(ns, 'g');
+      g.setAttribute('class', 'wheel-sector');
+
+      const path = document.createElementNS(ns, 'path');
+      path.setAttribute('d', d);
+      path.setAttribute('fill', 'rgba(24, 24, 27, 0.92)');
+      path.setAttribute('stroke', w.hexColor);
+      path.setAttribute('stroke-width', '2');
+      g.appendChild(path);
+
+      const midA = (sa + ea) / 2;
+      const rMid = (rInner + rOuter) / 2;
+      const tx = cx + Math.cos(midA) * rMid;
+      const ty = cy + Math.sin(midA) * rMid;
+
+      const iconGroup = document.createElementNS(ns, 'g');
+      iconGroup.setAttribute('transform', `translate(${tx - 13}, ${ty - 22}) scale(1.1)`);
+      iconGroup.setAttribute('class', 'radial-svg-icon');
+      iconGroup.innerHTML = w.svgPath;
+      g.appendChild(iconGroup);
+
+      const label = document.createElementNS(ns, 'text');
+      label.setAttribute('x', String(tx));
+      label.setAttribute('y', String(ty + 20));
+      label.setAttribute('class', 'radial-label');
+      label.textContent = w.shortName;
+      g.appendChild(label);
+
+      g.addEventListener('mouseenter', () => {
+        path.setAttribute('fill', 'rgba(250, 204, 21, 0.25)');
+        const titleEl = document.getElementById('wheelHubName');
+        const descEl = document.getElementById('wheelHubDesc');
+        if (titleEl) titleEl.textContent = w.name;
+        if (descEl) descEl.textContent = w.desc;
+      });
+      g.addEventListener('mouseleave', () => {
+        path.setAttribute('fill', 'rgba(24, 24, 27, 0.92)');
+      });
+      g.addEventListener('click', () => {
+        this.selectWeapon(w.slot);
+        this.toggleWeaponWheel(false);
+      });
+
+      svg.appendChild(g);
+    });
+  }
+
+  private toggleWeaponWheel(forceState?: boolean): void {
+    if (!this.started) return;
+    this.wheelOpen = forceState !== undefined ? forceState : !this.wheelOpen;
+    document.getElementById('weaponWheelModal')?.classList.toggle('hidden', !this.wheelOpen);
+    if (this.wheelOpen) {
+      this.pointerDown = false;
+      this.tweens.pauseAll();
+      const titleEl = document.getElementById('wheelHubName');
+      const descEl = document.getElementById('wheelHubDesc');
+      if (titleEl) titleEl.textContent = this.currentWeapon.name;
+      if (descEl) descEl.textContent = this.currentWeapon.desc;
+    } else if (!this.paused) {
+      this.tweens.resumeAll();
+    }
+  }
+
+  private bindInputs(): void {
+    this.input.mouse?.disableContextMenu();
+
+    this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
+      this.aimX = pointer.x;
+      this.aimY = pointer.y;
+    });
+
+    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      if (!this.started || this.paused || this.wheelOpen) return;
+      this.aimX = pointer.x;
+      this.aimY = pointer.y;
+      if (pointer.rightButtonDown()) {
+        this.triggerParry();
+      } else {
+        this.pointerDown = true;
+        if (!this.currentWeapon.auto) {
+          this.tryFire();
+        }
+      }
+    });
+
+    this.input.on('pointerup', () => {
+      this.pointerDown = false;
+    });
+
+    const kb = this.input.keyboard;
+    if (kb) {
+      kb.on('keydown-Q', () => this.toggleWeaponWheel());
+      kb.on('keydown-SPACE', () => this.started && !this.paused && !this.wheelOpen && this.triggerParry());
+      kb.on('keydown-F', () => this.started && !this.paused && !this.wheelOpen && this.triggerParry());
+      kb.on('keydown-A', () => this.started && !this.paused && !this.wheelOpen && this.triggerDodge(-1));
+      kb.on('keydown-D', () => this.started && !this.paused && !this.wheelOpen && this.triggerDodge(1));
+      kb.on('keydown-ONE', () => this.selectWeapon(1));
+      kb.on('keydown-TWO', () => this.selectWeapon(2));
+      kb.on('keydown-THREE', () => this.selectWeapon(3));
+      kb.on('keydown-FOUR', () => this.selectWeapon(4));
+      kb.on('keydown-FIVE', () => this.selectWeapon(5));
+      kb.on('keydown-SIX', () => this.selectWeapon(6));
+      kb.on('keydown-ESC', () => {
+        if (this.wheelOpen) this.toggleWeaponWheel(false);
+        else if (this.started) this.togglePause(!this.paused);
+      });
+    }
+  }
+
+  private bindDomControls(): void {
+    document.querySelectorAll('.persona-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.persona-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        const pid = (btn.getAttribute('data-persona') as PersonaId) || 'boss';
+        this.selectedPersonaId = pid;
+        const input = document.getElementById('bossInput') as HTMLInputElement | null;
+        if (input) input.value = PERSONAS[pid].defaultName;
+        this.updateFacePreview();
+      });
+    });
+
+    const photoUpload = document.getElementById('photoUpload') as HTMLInputElement | null;
+    photoUpload?.addEventListener('change', (e) => {
+      const file = (e.target as HTMLInputElement).files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          // 裁切為圓形頭像 PNG
+          const c = document.createElement('canvas');
+          c.width = 180;
+          c.height = 180;
+          const ctx = c.getContext('2d')!;
+          ctx.beginPath();
+          ctx.arc(90, 90, 88, 0, Math.PI * 2);
+          ctx.closePath();
+          ctx.clip();
+          const minSide = Math.min(img.width, img.height);
+          const sx = (img.width - minSide) / 2;
+          const sy = (img.height - minSide) / 2;
+          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, 180, 180);
+          this.customFaceDataUrl = c.toDataURL('image/png');
+          this.updateFacePreview();
+        };
+        img.src = String(reader.result);
+      };
+      reader.readAsDataURL(file);
+    });
+
+    document.getElementById('clearPhotoBtn')?.addEventListener('click', () => {
+      this.customFaceDataUrl = null;
+      if (photoUpload) photoUpload.value = '';
+      this.updateFacePreview();
+    });
+
+    document.getElementById('wheelToggleBtn')?.addEventListener('click', () => this.toggleWeaponWheel());
+    document.getElementById('deployBtn')?.addEventListener('click', () => {
+      const val = (document.getElementById('bossInput') as HTMLInputElement | null)?.value ?? '';
+      this.startBattle(val);
+    });
+    document.getElementById('retryBtn')?.addEventListener('click', () => {
+      const val = (document.getElementById('bossInput') as HTMLInputElement | null)?.value ?? '';
+      this.startBattle(val);
+    });
+    document.getElementById('backMenuBtn')?.addEventListener('click', () => {
+      this.started = false;
+      this.battleToken++;
+      this.tweens.killAll();
+      this.tweens.resumeAll();
+      this.clearEntities();
+      if (this.boss) this.boss.root.destroy();
+      document.getElementById('tacticalBanner')?.classList.add('hidden');
+      document.getElementById('resultModal')?.classList.add('hidden');
+      document.getElementById('topHud')?.classList.add('hidden');
+      document.getElementById('bottomHud')?.classList.add('hidden');
+      document.getElementById('titleModal')?.classList.remove('hidden');
+    });
+    document.getElementById('parryBtn')?.addEventListener('click', () => this.started && !this.paused && this.triggerParry());
+    document.getElementById('dodgeLeftBtn')?.addEventListener('click', () => this.started && !this.paused && this.triggerDodge(-1));
+    document.getElementById('dodgeRightBtn')?.addEventListener('click', () => this.started && !this.paused && this.triggerDodge(1));
+    document.getElementById('muteBtn')?.addEventListener('click', (e) => {
+      this.audio.setMuted(!this.audio.muted);
+      (e.currentTarget as HTMLButtonElement).style.opacity = this.audio.muted ? '0.45' : '1';
+    });
+    document.getElementById('pauseBtn')?.addEventListener('click', () => this.started && this.togglePause(!this.paused));
+  }
+
+  public selectWeapon(slot: number): void {
+    const found = WEAPONS.find((w) => w.slot === slot);
+    if (!found) return;
+    this.currentWeapon = found;
+    this.isReloading = false;
+    this.reloadTimer = 0;
+
+    const iconEl = document.getElementById('currentWeaponIcon');
+    if (iconEl) iconEl.innerHTML = getWeaponSvgHtml(found.id, 18);
+    const lbl = document.getElementById('currentWeaponLabel');
+    if (lbl) lbl.textContent = found.shortName;
+
+    this.rebuildFirstPersonRig();
+  }
+
+  /**
+   * 精細第一人稱武器視角：全面導入真實生成武器貼圖
+   */
+  private rebuildFirstPersonRig(): void {
+    this.weaponGfx.removeAll(true);
+    this.leftFistGfx.removeAll(true);
+    this.rightFistGfx.removeAll(true);
+
+    const isMelee = this.currentWeapon.id === 'melee';
+    this.weaponGfx.setVisible(!isMelee);
+    this.leftFistGfx.setVisible(isMelee);
+    this.rightFistGfx.setVisible(isMelee);
+
+    if (isMelee) {
+      this.drawFistAndSlipper(this.leftFistGfx, false);
+      this.drawFistAndSlipper(this.rightFistGfx, true);
+      return;
+    }
+
+    const id = this.currentWeapon.id;
+    let spriteKey: string | null = null;
+    if (id === 'pistol') spriteKey = 'fp_pistol';
+    else if (id === 'shotgun') spriteKey = 'fp_shotgun';
+    else if (id === 'rifle' || id === 'smg') spriteKey = 'fp_rifle';
+
+    if (spriteKey && this.textures.exists(spriteKey)) {
+      const spr = this.add.image(-30, -110, spriteKey);
+      const targetH = id === 'pistol' ? 230 : id === 'smg' ? 235 : 275;
+      spr.setScale(targetH / spr.height);
+      if (id === 'smg') spr.setTint(0xbfdbfe);
+      this.muzzleFlashGfx = this.add.circle(-115, -195, 24, 0xfde047, 0);
+      this.weaponGfx.add([spr, this.muzzleFlashGfx]);
+      return;
+    }
+
+    // RPG 備援多層次漸層管身（當生成配額用盡時）
+    const g = this.add.graphics();
+    g.fillStyle(0x365314, 1);
+    g.lineStyle(2.5, 0x1a2e05, 1);
+    g.fillRoundedRect(-24, -148, 48, 170, 8);
+    g.strokeRoundedRect(-24, -148, 48, 170, 8);
+    g.fillStyle(0x4d7c0f, 1);
+    g.fillRect(-16, -144, 12, 160);
+    g.fillStyle(0xfacc15, 1);
+    g.fillRect(-24, -112, 48, 10);
+    g.fillStyle(0xef4444, 1);
+    g.fillCircle(0, -150, 17);
+    this.muzzleFlashGfx = this.add.circle(0, -168, 28, 0xf97316, 0);
+    this.weaponGfx.add([g, this.muzzleFlashGfx]);
+  }
+
+  private drawFistAndSlipper(container: Phaser.GameObjects.Container, withSlipper: boolean): void {
+    const g = this.add.graphics();
+    if (withSlipper) {
+      g.fillStyle(0xffffff, 1);
+      g.lineStyle(4, 0x2563eb, 1);
+      g.fillRoundedRect(-26, -122, 52, 98, 20);
+      g.strokeRoundedRect(-26, -122, 52, 98, 20);
+      g.fillStyle(0x2563eb, 1);
+      g.fillRect(-23, -84, 46, 18);
+    }
+    g.fillStyle(0xfde68a, 1);
+    g.lineStyle(3, 0x09090b, 1);
+    g.fillRoundedRect(-22, -26, 44, 54, 14);
+    g.strokeRoundedRect(-22, -26, 44, 54, 14);
+    container.add(g);
+  }
+
+  private togglePause(forcePause: boolean): void {
+    this.paused = forcePause;
+    const btn = document.getElementById('pauseBtn');
+    if (btn) {
+      btn.innerHTML = this.paused
+        ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>'
+        : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>';
+    }
+    if (this.paused) {
+      this.tweens.pauseAll();
+      this.showBanner('戰鬥已暫停', true, 999);
+    } else {
+      if (!this.wheelOpen) this.tweens.resumeAll();
+      this.bannerTimer = 0;
+      document.getElementById('tacticalBanner')?.classList.add('hidden');
+    }
+  }
+
+  private triggerDodge(dir: -1 | 1): void {
+    if (this.dodgeCooldown > 0) return;
+    this.dodgeCooldown = 0.65;
+    this.dodgeIframeTimer = 0.42;
+    this.tweens.add({
+      targets: this,
+      dodgeOffset: dir * 130,
+      duration: 130,
+      yoyo: true,
+      ease: 'Quad.Out',
+    });
+  }
+
+  private triggerParry(): void {
+    if (this.parryCooldown > 0) return;
+    this.parryWindow = 0.28;
+    this.parryCooldown = 0.45;
+    if (!this.checkParryHits()) {
+      this.spawnSpatialParrySlash(this.aimX, Math.max(this.scale.height * 0.5, this.aimY), false);
+    }
+  }
+
+  private checkParryHits(): boolean {
+    if (this.parryWindow <= 0) return false;
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      if (!p.parryable || p.z < 0.48) continue;
+
+      const hitX = p.x;
+      const hitY = p.y;
+      const postureAdd = p.kind === 'heavyPierce' ? 52 : 36;
+
+      p.gfx.destroy();
+      this.projectiles.splice(i, 1);
+
+      this.parryWindow = 0;
+      this.parryCount++;
+      this.hitStopTimer = 0.075;
+      this.playerSp = Math.min(this.maxPlayerSp, this.playerSp + 25);
+      this.audio.playParryClang();
+      this.cameras.main.shake(120, 0.012);
+
+      this.spawnSpatialParrySlash(hitX, hitY, true);
+      this.spawnReflectedBolt(hitX, hitY, postureAdd);
+      return true;
+    }
+    return false;
+  }
+
+  private spawnSpatialParrySlash(x: number, y: number, success: boolean): void {
+    const slash = this.add.graphics().setDepth(35);
+    const color = success ? 0xfacc15 : 0x38bdf8;
+    slash.lineStyle(success ? 9 : 4, color, 1);
+    slash.beginPath();
+    slash.arc(x, y, success ? 66 : 44, -Math.PI * 0.85, -Math.PI * 0.15);
+    slash.strokePath();
+
+    this.tweens.add({
+      targets: slash,
+      scale: success ? 1.35 : 1.1,
+      alpha: 0,
+      duration: 220,
+      onComplete: () => slash.destroy(),
+    });
+
+    if (success) {
+      for (let i = 0; i < 14; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 80 + Math.random() * 140;
+        const spark = this.add.circle(x, y, 3.5, 0xfef08a, 1).setDepth(36);
+        this.tweens.add({
+          targets: spark,
+          x: x + Math.cos(ang) * spd * 0.25,
+          y: y + Math.sin(ang) * spd * 0.25,
+          alpha: 0,
+          duration: 240,
+          onComplete: () => spark.destroy(),
+        });
+      }
+      this.spawnFloatingText(x, y - 34, 'DEFLECT!! 彈反成功', '#facc15');
+    }
+  }
+
+  private spawnReflectedBolt(sx: number, sy: number, postureAdd: number): void {
+    const bolt = this.add.image(sx, sy, 'vfx_lightning_orb').setDisplaySize(54, 54).setBlendMode(Phaser.BlendModes.ADD).setDepth(32);
+    this.tweens.add({
+      targets: bolt,
+      x: this.boss.root.x,
+      y: this.boss.root.y - 12,
+      duration: 200,
+      ease: 'Cubic.In',
+      onComplete: () => {
+        bolt.destroy();
+        if (this.boss.hp > 0) {
+          const res = this.boss.applyDamage(115, this.boss.root.x, postureAdd);
+          this.totalDamage += res.actualDamage;
+          this.spawnFloatingText(this.boss.root.x, this.boss.root.y - 40, `反彈 -${res.actualDamage} (架勢+${postureAdd}%)`, '#facc15');
+          if (this.boss.hp <= 0) this.finishBattle(true);
+        }
+      },
+    });
+  }
+
+  public override update(_time: number, deltaMs: number): void {
+    if (!this.started || this.paused || this.wheelOpen || !this.boss) return;
+    const dt = Math.min(0.05, deltaMs / 1000);
+    this.battleElapsedSec += dt;
+
+    if (this.hitStopTimer > 0) {
+      this.hitStopTimer -= dt;
+      return;
+    }
+
+    const { width, height } = this.scale;
+    const timeSec = this.battleElapsedSec;
+
+    if (this.sealTimer > 0) {
+      this.sealTimer -= dt;
+      if (this.sealTimer <= 0) this.sealedWeaponId = null;
+    }
+
+    // 修復掩體死鎖：放開滑鼠即自動換彈，掩體歸零後經過 2 秒冷卻即可重建
+    if (!this.pointerDown) {
+      if (this.coverHp <= 0) {
+        this.coverBreakTimer += dt;
+        if (this.coverBreakTimer >= 2.0) {
+          this.coverHp = 35;
+          this.coverBreakTimer = 0;
+        }
+      } else {
+        this.coverHp = Math.min(this.maxCoverHp, this.coverHp + 7 * dt);
+      }
+      const maxMag = this.currentWeapon.magSize;
+      if ((this.magAmmo[this.currentWeapon.id] ?? maxMag) < maxMag && !this.isReloading) {
+        this.isReloading = true;
+        this.reloadTimer = this.currentWeapon.reloadSec;
+        this.audio.playReloadClick();
+      }
+    } else {
+      this.isReloading = false;
+    }
+
+    this.inCover = !this.pointerDown && this.coverHp > 0;
+    if (this.inCover) {
+      this.coverHoldTime += dt;
+    } else {
+      this.coverHoldTime = 0;
+    }
+
+    if (this.isReloading) {
+      this.reloadTimer -= dt;
+      if (this.reloadTimer <= 0) {
+        this.isReloading = false;
+        this.magAmmo[this.currentWeapon.id] = this.currentWeapon.magSize;
+        this.audio.playReloadClick();
+      }
+    }
+
+    const cam = this.cameras.main;
+    const targetZoom = this.inCover ? 1.0 : 1.06;
+    const targetScrollY = this.inCover ? 0 : -14;
+    cam.zoom = Phaser.Math.Linear(cam.zoom, targetZoom, Math.min(1, dt * 9));
+    cam.scrollY = Phaser.Math.Linear(cam.scrollY, targetScrollY, Math.min(1, dt * 9));
+    cam.scrollX = Phaser.Math.Linear(cam.scrollX, this.dodgeOffset * 0.45, Math.min(1, dt * 12));
+
+    const targetCoverY = this.inCover ? height - 46 : height + 44;
+    this.coverOverlay.y = Phaser.Math.Linear(this.coverOverlay.y, targetCoverY, Math.min(1, dt * 10));
+
+    this.fireCooldown = Math.max(0, this.fireCooldown - dt);
+    if (this.pointerDown && this.currentWeapon.auto) {
+      this.tryFire();
+    }
+    this.weaponRecoil = Math.max(0, this.weaponRecoil - dt * 110);
+    this.weaponFlashTimer = Math.max(0, this.weaponFlashTimer - dt);
+    const bob = Math.sin(timeSec * 5) * 4;
+    const coverDrop = this.inCover ? 65 : 0;
+
+    if (this.currentWeapon.id === 'melee') {
+      const lPunch = this.meleeSide === 0 ? this.weaponRecoil * 2.2 : 0;
+      const rPunch = this.meleeSide === 1 ? this.weaponRecoil * 2.2 : 0;
+      this.leftFistGfx.setPosition(width * 0.28 + (this.aimX - width * 0.5) * 0.04, height - 18 + bob + coverDrop - lPunch);
+      this.rightFistGfx.setPosition(width * 0.72 + (this.aimX - width * 0.5) * 0.04, height - 16 + bob + coverDrop - rPunch);
+      this.leftFistGfx.rotation = -0.18;
+      this.rightFistGfx.rotation = 0.22;
+    } else {
+      const wx = width * 0.72 + (this.aimX - width * 0.5) * 0.05 + this.weaponRecoil * 0.35;
+      const wy = height - 8 + (this.aimY - height * 0.5) * 0.03 + bob + coverDrop + this.weaponRecoil * 0.9;
+      const aimAngle = Math.atan2(this.aimY - wy, this.aimX - wx) + Math.PI * 0.5;
+      this.weaponGfx.setPosition(wx, wy);
+      this.weaponGfx.rotation = this.isReloading ? 0.38 : aimAngle * 0.35 - this.weaponRecoil * 0.008;
+      this.muzzleFlashGfx.setAlpha(this.weaponFlashTimer > 0 ? 0.95 : 0);
+    }
+
+    this.playerSp = Math.min(this.maxPlayerSp, this.playerSp + 10 * dt);
+    this.dodgeCooldown = Math.max(0, this.dodgeCooldown - dt);
+    this.dodgeIframeTimer = Math.max(0, this.dodgeIframeTimer - dt);
+    this.parryCooldown = Math.max(0, this.parryCooldown - dt);
+    if (this.parryWindow > 0) {
+      this.parryWindow = Math.max(0, this.parryWindow - dt);
+      this.checkParryHits();
+    }
+    if (this.bannerTimer > 0) {
+      this.bannerTimer -= dt;
+      if (this.bannerTimer <= 0) {
+        document.getElementById('tacticalBanner')?.classList.add('hidden');
+      }
+    }
+
+    this.boss.update(dt, timeSec, this.coverHoldTime, 200, width - 200);
+    this.updateMinions(dt);
+    this.updateProjectiles(dt, timeSec);
+    this.updateRedCircles(dt);
+    this.drawVignette(timeSec);
+    this.drawCrosshair();
+    this.syncHud();
+  }
+
+  private drawVignette(timeSec: number): void {
+    this.vignetteGfx.clear();
+    const { width, height } = this.scale;
+    if (this.playerHp < this.maxPlayerHp * 0.35) {
+      const alpha = 0.2 + Math.sin(timeSec * 8) * 0.12;
+      this.vignetteGfx.lineStyle(18, 0xef4444, alpha);
+      this.vignetteGfx.strokeRect(0, 0, width, height);
+    } else if (this.inCover) {
+      this.vignetteGfx.lineStyle(10, 0x38bdf8, 0.16);
+      this.vignetteGfx.strokeRect(0, 0, width, height);
+    }
+  }
+
+  private tryFire(): void {
+    if (this.fireCooldown > 0 || this.isReloading) return;
+    const w = this.currentWeapon;
+    if (this.sealedWeaponId === w.id) {
+      this.spawnFloatingText(this.aimX, this.aimY - 22, '🔒 此武器已被 HR 封印！請按 [Q] 切槍！', '#fb7185');
+      return;
+    }
+
+    const ammo = this.magAmmo[w.id] ?? 0;
+    if (ammo <= 0) {
+      this.isReloading = true;
+      this.reloadTimer = w.reloadSec;
+      this.audio.playReloadClick();
+      return;
+    }
+    if (this.playerSp < w.spCost) {
+      this.spawnFloatingText(this.aimX, this.aimY - 20, 'SP 不足!', '#c084fc');
+      return;
+    }
+
+    if (w.id !== 'melee') {
+      this.magAmmo[w.id] = ammo - 1;
+    } else {
+      this.meleeSide = 1 - this.meleeSide;
+    }
+    this.playerSp -= w.spCost;
+    this.fireCooldown = w.fireRateMs / 1000;
+    this.weaponRecoil = w.recoil;
+    this.weaponFlashTimer = 0.06;
+    this.audio.playGunshot(w.id);
+    this.cameras.main.shake(55, w.id === 'rpg' ? 0.012 : 0.003);
+
+    for (let i = 0; i < w.pellets; i++) {
+      const hx = this.aimX + (Math.random() - 0.5) * w.spreadPx * 2;
+      const hy = this.aimY + (Math.random() - 0.5) * w.spreadPx * 2;
+      this.resolveShotHit(hx, hy, w);
+    }
+  }
+
+  private resolveShotHit(hx: number, hy: number, w: WeaponDef): void {
+    for (let i = this.redCircles.length - 1; i >= 0; i--) {
+      const rc = this.redCircles[i];
+      if (Phaser.Math.Distance.Between(hx, hy, rc.x, rc.y) <= rc.radius) {
+        rc.hp -= w.damage;
+        this.spawnHitSpark(hx, hy, 0xef4444);
+        if (rc.hp <= 0) {
+          rc.gfx.destroy();
+          this.redCircles.splice(i, 1);
+          this.spawnFloatingText(rc.x, rc.y, '弱點擊破!', '#4ade80');
+          if (this.redCircles.length === 0) {
+            this.boss.triggerStagger(3.6);
+          }
+        }
+        return;
+      }
+    }
+
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      const hitRadius = p.kind === 'missile' ? 36 : p.kind === 'magic' ? 44 : 0;
+      if (hitRadius > 0 && Phaser.Math.Distance.Between(hx, hy, p.x, p.y) <= hitRadius) {
+        p.hp -= w.damage;
+        this.spawnHitSpark(hx, hy, p.kind === 'missile' ? 0xf97316 : 0x38bdf8);
+        if (p.hp <= 0) {
+          p.gfx.destroy();
+          this.projectiles.splice(i, 1);
+          this.audio.playExplosion();
+          this.spawnFloatingText(p.x, p.y, p.kind === 'missile' ? '攔截飛彈!' : '擊破魔法!', '#fbbf24');
+        }
+        return;
+      }
+    }
+
+    for (const part of this.boss.parts) {
+      if (!part.destroyed && Phaser.Math.Distance.Between(hx, hy, part.worldX, part.worldY) <= part.radius) {
+        const dmg = Math.round(w.damage * w.armorMult);
+        const destroyedNow = this.boss.damagePart(part, dmg);
+        this.totalDamage += dmg;
+        this.playerSp = Math.min(this.maxPlayerSp, this.playerSp + w.spGainOnHit);
+        this.spawnHitSpark(hx, hy, 0x38bdf8);
+        this.spawnFloatingText(hx, hy - 18, `-${dmg} (${part.name})`, '#38bdf8');
+        if (destroyedNow) {
+          this.audio.playExplosion();
+          this.showBanner(`💥 ${part.name} 破壞！架勢大幅削減！`, true, 1.8);
+        }
+        if (this.boss.hp <= 0) this.finishBattle(true);
+        return;
+      }
+    }
+
+    for (let i = this.minions.length - 1; i >= 0; i--) {
+      const m = this.minions[i];
+      if (Phaser.Math.Distance.Between(hx, hy, m.x, m.y) <= 44) {
+        if (m.isDecoy) {
+          this.playerHp = Math.max(0, this.playerHp - 10);
+          this.spawnFloatingText(m.x, m.y - 20, '🐍 打到假分身！毒霧反噬 -10 HP', '#a855f7');
+          m.sprite.destroy();
+          m.hpFill.destroy();
+          this.minions.splice(i, 1);
+          if (this.playerHp <= 0) this.finishBattle(false);
+          return;
+        }
+        m.hp -= w.damage;
+        m.hpFill.width = 50 * Math.max(0, m.hp / m.maxHp);
+        this.spawnHitSpark(hx, hy, 0xfb923c);
+        if (m.hp <= 0) {
+          m.sprite.destroy();
+          m.hpFill.destroy();
+          this.minions.splice(i, 1);
+          this.audio.playExplosion();
+        }
+        return;
+      }
+    }
+
+    if (
+      this.boss.hp > 0 &&
+      Math.abs(hx - this.boss.root.x) <= 56 &&
+      Math.abs(hy - this.boss.root.y) <= 98
+    ) {
+      const isStaggered = this.boss.aiState === 'STAGGERED';
+      const baseDmg = isStaggered ? Math.round(w.damage * w.staggerMult) : w.damage;
+      const res = this.boss.applyDamage(baseDmg, hx, w.id === 'rpg' ? 28 : 4);
+      this.totalDamage += res.actualDamage;
+      this.playerSp = Math.min(this.maxPlayerSp, this.playerSp + w.spGainOnHit);
+      this.spawnHitSpark(hx, hy, isStaggered ? 0xfacc15 : 0xffffff);
+      if (res.actualDamage > 0) {
+        this.spawnFloatingText(hx, hy - 20, `-${res.actualDamage}${isStaggered ? ' CRIT!' : ''}`, isStaggered ? '#facc15' : '#ffffff');
+      }
+      if (this.boss.hp <= 0) this.finishBattle(true);
+    }
+  }
+
+  private spawnMissileSalvo(ox: number, oy: number): void {
+    const { width, height } = this.scale;
+    for (let i = -1; i <= 1; i++) {
+      const gfx = this.add.container(ox, oy).setDepth(18);
+      const body = this.add.image(0, 0, 'vfx_missile').setDisplaySize(74, 74).setBlendMode(Phaser.BlendModes.ADD);
+      gfx.add(body);
+
+      this.projectiles.push({
+        kind: 'missile',
+        x: ox,
+        y: oy,
+        vx: (width / 2 + i * 130 - ox) * 0.56,
+        vy: (height * 0.78 - oy) * 0.56,
+        z: 0.04,
+        speedZ: 0.44,
+        damage: 12,
+        hp: 36,
+        parryable: false,
+        piercesCover: false,
+        drainSp: false,
+        gfx,
+        vfxSprite: body,
+        trailColor: 0xf97316,
+      });
+    }
+  }
+
+  private spawnMagicOrb(ox: number, oy: number, drainSp: boolean): void {
+    const { width, height } = this.scale;
+    const spell = WORKPLACE_SPELLS[Math.floor(Math.random() * WORKPLACE_SPELLS.length)];
+    this.spawnFloatingText(ox, oy - 36, spell.label, spell.textColor);
+
+    const gfx = this.add.container(ox, oy).setDepth(18);
+    const vfxSprite = this.add.image(0, 0, spell.textureKey).setDisplaySize(86, 86).setTint(spell.tint).setBlendMode(Phaser.BlendModes.ADD);
+
+    const spellTag = this.add
+      .text(0, 44, spell.label, {
+        fontFamily: '"Microsoft JhengHei", sans-serif',
+        fontSize: '12px',
+        fontStyle: 'bold',
+        color: '#ffffff',
+        stroke: '#000000',
+        strokeThickness: 4,
+      })
+      .setOrigin(0.5);
+
+    const parryHint = this.add
+      .text(0, -48, '⚔️ 可彈反!', {
+        fontFamily: '"Microsoft JhengHei", sans-serif',
+        fontSize: '13px',
+        fontStyle: 'bold',
+        color: '#fef08a',
+        stroke: '#000000',
+        strokeThickness: 4,
+      })
+      .setOrigin(0.5)
+      .setVisible(false);
+
+    const parryRing = this.add.circle(0, 0, 44).setStrokeStyle(3, 0xfacc15, 0);
+    gfx.add([vfxSprite, spellTag, parryHint, parryRing]);
+
+    this.projectiles.push({
+      kind: 'magic',
+      x: ox,
+      y: oy,
+      vx: (width / 2 - ox) * 0.55,
+      vy: (height * 0.72 - oy) * 0.55,
+      z: 0.05,
+      speedZ: 0.48,
+      damage: spell.damage,
+      hp: 55,
+      parryable: true,
+      piercesCover: false,
+      drainSp,
+      gfx,
+      vfxSprite,
+      parryHint,
+      trailColor: spell.tint === 0xffffff ? 0x38bdf8 : spell.tint,
+    });
+  }
+
+  private spawnHeavyPierce(ox: number, oy: number): void {
+    const { width, height } = this.scale;
+    const gfx = this.add.container(ox, oy).setDepth(19);
+    const slash = this.add.image(0, 0, 'vfx_heavy_slash').setDisplaySize(145, 76).setBlendMode(Phaser.BlendModes.ADD);
+
+    const parryHint = this.add
+      .text(0, -44, '⚔️ 急件破甲斬・可彈反!', {
+        fontFamily: '"Microsoft JhengHei", sans-serif',
+        fontSize: '13px',
+        fontStyle: 'bold',
+        color: '#fef08a',
+        stroke: '#000000',
+        strokeThickness: 4,
+      })
+      .setOrigin(0.5)
+      .setVisible(false);
+    const parryRing = this.add.circle(0, 0, 52).setStrokeStyle(3, 0xfacc15, 0);
+    gfx.add([slash, parryHint, parryRing]);
+
+    this.projectiles.push({
+      kind: 'heavyPierce',
+      x: ox,
+      y: oy,
+      vx: (width / 2 - ox) * 0.65,
+      vy: (height * 0.74 - oy) * 0.65,
+      z: 0.05,
+      speedZ: 0.64,
+      damage: 28,
+      hp: 999,
+      parryable: true,
+      piercesCover: true,
+      drainSp: false,
+      gfx,
+      parryHint,
+      trailColor: 0xe11d48,
+    });
+  }
+
+  private spawnDecoyClone(x: number, y: number): void {
+    const clampedX = Phaser.Math.Clamp(x, 120, this.scale.width - 120);
+    const sprite = this.add.image(clampedX, y, this.boss.persona.bodyTexture).setScale(0.24).setAlpha(0.72).setTint(0xc084fc).setDepth(13);
+    const hpFill = this.add.rectangle(clampedX - 25, y - 55, 50, 5, 0xa855f7).setOrigin(0, 0.5).setDepth(14);
+    this.minions.push({ x: clampedX, y, vx: 90, hp: 50, maxHp: 50, attackTimer: 99, isDecoy: true, sprite, hpFill });
+    this.showBanner('🐍 小報告同事放出【假分身】！別打錯人！', false, 2.0);
+  }
+
+  private handlePhase2(): void {
+    this.showBanner('🔥 PHASE 2 覺醒！擊破紅圈打斷大招！', false, 2.5);
+    this.audio.playWarningBeep();
+    const { width, height } = this.scale;
+
+    this.redCircleTimer = 5.5;
+    for (let i = -1; i <= 1; i++) {
+      const rx = width / 2 + i * 165;
+      const ry = height * 0.34 + (i === 0 ? -35 : 20);
+      const gfx = this.add.container(rx, ry).setDepth(22);
+      const ring = this.add.circle(0, 0, 32).setStrokeStyle(4, 0xef4444, 0.95);
+      const core = this.add.circle(0, 0, 10, 0xfef08a, 0.9);
+      gfx.add([ring, core]);
+      this.redCircles.push({ x: rx, y: ry, hp: 90, maxHp: 90, radius: 36, gfx });
+    }
+
+    for (const side of [-1, 1]) {
+      const mx = width / 2 + side * 230;
+      const my = height * 0.44;
+      const sprite = this.add.image(mx, my, this.boss.persona.minionTexture).setScale(0.22).setDepth(14);
+      const hpFill = this.add.rectangle(mx - 25, my - 46, 50, 5, 0xf97316).setOrigin(0, 0.5).setDepth(15);
+      this.minions.push({ x: mx, y: my, vx: side * -65, hp: 140, maxHp: 140, attackTimer: 3.2, isDecoy: false, sprite, hpFill });
+    }
+  }
+
+  private handlePostureBreak(): void {
+    this.audio.playPostureBreak();
+    this.cameras.main.shake(220, 0.015);
+    this.showBanner('⚡ 架勢崩潰 (STAGGERED)！快用 [Q] 切換重武器處決 (1.8x 暴擊)！', true, 3.2);
+  }
+
+  private updateMinions(dt: number): void {
+    const { width } = this.scale;
+    for (const m of this.minions) {
+      m.x += m.vx * dt;
+      if (m.x < 90 || m.x > width - 90) m.vx *= -1;
+      m.sprite.setPosition(m.x, m.y);
+      m.hpFill.setPosition(m.x - 25, m.y - 46);
+      if (!m.isDecoy) {
+        m.attackTimer -= dt;
+        if (m.attackTimer <= 0) {
+          m.attackTimer = 4.2;
+          this.spawnMagicOrb(m.x, m.y - 10, false);
+        }
+      }
+    }
+  }
+
+  private updateProjectiles(dt: number, _timeSec: number): void {
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      p.z += p.speedZ * dt;
+      const depthBoost = p.kind === 'missile' ? 0.65 + p.z * 1.15 : 1.0;
+      p.x += p.vx * depthBoost * dt;
+      p.y += p.vy * depthBoost * dt;
+      p.gfx.setPosition(p.x, p.y);
+      const scale = p.kind === 'missile' ? 0.16 + Math.pow(p.z, 1.65) * 1.38 : 0.42 + p.z * 0.95;
+      p.gfx.setScale(scale);
+
+      if (p.vfxSprite && p.kind === 'magic') {
+        p.vfxSprite.rotation += dt * 4.5;
+      }
+
+      if (p.trailColor && Math.random() < 0.55) {
+        const spark = this.add.circle(p.x + (Math.random() - 0.5) * 18, p.y + (Math.random() - 0.5) * 18, 4.5, p.trailColor, 0.75).setBlendMode(Phaser.BlendModes.ADD).setDepth(17);
+        this.tweens.add({ targets: spark, scale: 0.2, alpha: 0, duration: 240, onComplete: () => spark.destroy() });
+      }
+
+      if (p.parryable) {
+        const ready = p.z >= 0.48;
+        const ring = p.gfx.list[p.gfx.list.length - 1] as Phaser.GameObjects.Arc;
+        ring.setStrokeStyle(3.5, 0xfacc15, ready ? 0.95 : 0);
+        if (p.parryHint) p.parryHint.setVisible(ready);
+      }
+
+      if (p.z >= 1.0) {
+        this.resolveIncomingHit(p);
+        p.gfx.destroy();
+        this.projectiles.splice(i, 1);
+      }
+    }
+  }
+
+  private resolveIncomingHit(p: IncomingProjectile): void {
+    if (this.dodgeIframeTimer > 0) {
+      this.spawnFloatingText(this.scale.width / 2, this.scale.height * 0.65, '💨 閃避成功!', '#4ade80');
+      return;
+    }
+
+    if (!p.piercesCover && this.inCover && this.coverHp > 0) {
+      this.coverHp = Math.max(0, this.coverHp - p.damage);
+      this.audio.playShieldBlock();
+      this.cameras.main.shake(90, 0.005);
+      this.spawnFloatingText(this.scale.width / 2, this.scale.height * 0.78, `🛡️ 掩體抵擋 -${p.damage}`, '#38bdf8');
+      return;
+    }
+
+    this.playerHp = Math.max(0, this.playerHp - p.damage);
+    if (p.drainSp) {
+      this.playerSp = Math.max(0, this.playerSp - 20);
+    }
+    this.audio.playPlayerHurt();
+    this.cameras.main.shake(180, 0.014);
+    this.spawnFloatingText(this.scale.width / 2, this.scale.height * 0.7, `💥 受到重創 -${p.damage} HP`, '#ef4444');
+    if (this.playerHp <= 0) {
+      this.finishBattle(false);
+    }
+  }
+
+  private updateRedCircles(dt: number): void {
+    if (this.redCircles.length === 0) return;
+    this.redCircleTimer -= dt;
+    if (this.redCircleTimer <= 0) {
+      for (const rc of this.redCircles) rc.gfx.destroy();
+      this.redCircles = [];
+      this.playerHp = Math.max(0, this.playerHp - 28);
+      this.audio.playExplosion();
+      this.cameras.main.shake(220, 0.016);
+      this.showBanner('💥 紅圈未及時擊破！遭受全場衝擊 -28 HP', false, 2.0);
+      if (this.playerHp <= 0) this.finishBattle(false);
+    }
+  }
+
+  private drawCrosshair(): void {
+    this.crosshairGfx.clear();
+    const color = this.isReloading ? 0x38bdf8 : this.weaponFlashTimer > 0 ? 0xfacc15 : 0xf4f4f5;
+    this.crosshairGfx.lineStyle(2, color, 0.9);
+    this.crosshairGfx.strokeCircle(this.aimX, this.aimY, 13);
+    this.crosshairGfx.lineBetween(this.aimX - 20, this.aimY, this.aimX - 7, this.aimY);
+    this.crosshairGfx.lineBetween(this.aimX + 7, this.aimY, this.aimX + 20, this.aimY);
+    this.crosshairGfx.lineBetween(this.aimX, this.aimY - 20, this.aimX, this.aimY - 7);
+    this.crosshairGfx.lineBetween(this.aimX, this.aimY + 7, this.aimX, this.aimY + 20);
+  }
+
+  private spawnHitSpark(x: number, y: number, color: number): void {
+    const dot = this.add.circle(x, y, 8, color, 0.9).setBlendMode(Phaser.BlendModes.ADD).setDepth(30);
+    this.tweens.add({ targets: dot, scale: 2.2, alpha: 0, duration: 140, onComplete: () => dot.destroy() });
+  }
+
+  private spawnFloatingText(x: number, y: number, msg: string, color: string): void {
+    const txt = this.add
+      .text(x, y, msg, {
+        fontFamily: '"Microsoft JhengHei", sans-serif',
+        fontSize: '18px',
+        fontStyle: 'bold',
+        color,
+        stroke: '#000000',
+        strokeThickness: 4,
+      })
+      .setOrigin(0.5)
+      .setDepth(38);
+
+    this.tweens.add({ targets: txt, y: y - 42, alpha: 0, duration: 750, onComplete: () => txt.destroy() });
+  }
+
+  private showBanner(msg: string, isStagger: boolean, sec: number): void {
+    const el = document.getElementById('tacticalBanner');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.toggle('stagger', isStagger);
+    el.classList.remove('hidden');
+    this.bannerTimer = sec;
+  }
+
+  private syncHud(): void {
+    if (!this.boss) return;
+    const hpPct = (this.boss.hp / this.boss.maxHp) * 100;
+    const posPct = (this.boss.posture / this.boss.maxPosture) * 100;
+
+    (document.getElementById('bossNameLabel') as HTMLElement).textContent = `${this.bossName} [P${this.boss.phase}]`;
+    (document.getElementById('bossHpLabel') as HTMLElement).textContent = `${this.boss.hp} / ${this.boss.maxHp}`;
+    (document.getElementById('bossHpFill') as HTMLElement).style.width = `${hpPct}%`;
+    (document.getElementById('bossPostureFill') as HTMLElement).style.width = `${posPct}%`;
+    (document.getElementById('bossStateTag') as HTMLElement).textContent = this.boss.aiState;
+
+    (document.getElementById('playerHpFill') as HTMLElement).style.width = `${(this.playerHp / this.maxPlayerHp) * 100}%`;
+    (document.getElementById('playerHpText') as HTMLElement).textContent = String(this.playerHp);
+    (document.getElementById('coverHpFill') as HTMLElement).style.width = `${(this.coverHp / this.maxCoverHp) * 100}%`;
+    (document.getElementById('coverHpText') as HTMLElement).textContent = String(Math.ceil(this.coverHp));
+    (document.getElementById('playerSpFill') as HTMLElement).style.width = `${(this.playerSp / this.maxPlayerSp) * 100}%`;
+    (document.getElementById('playerSpText') as HTMLElement).textContent = String(Math.floor(this.playerSp));
+
+    const coverBadge = document.getElementById('coverStateBadge');
+    if (coverBadge) {
+      coverBadge.className = `cover-badge ${this.inCover ? 'in-cover' : 'exposed'}`;
+      coverBadge.textContent = this.isReloading
+        ? `🔄 換彈中 (${this.reloadTimer.toFixed(1)}s)`
+        : this.inCover
+          ? '🛡️ 掩體內'
+          : '🔥 探頭射擊中';
+    }
+
+    const ammo = this.magAmmo[this.currentWeapon.id] ?? 0;
+    (document.getElementById('ammoText') as HTMLElement).textContent =
+      this.currentWeapon.id === 'melee' ? '∞' : `${ammo} / ${this.currentWeapon.magSize}`;
+  }
+
+  private finishBattle(victory: boolean): void {
+    this.started = false;
+    const elapsed = this.battleElapsedSec.toFixed(1);
+    (document.getElementById('resultTitle') as HTMLElement).textContent = victory
+      ? `🎉 ${this.boss.persona.title}擊破！壓力徹底釋放！`
+      : '😵 體力歸零！被職場魔法淹沒';
+    (document.getElementById('resultBody') as HTMLElement).innerHTML = `
+      <div>🎯 累計輸出傷害：<strong>${this.totalDamage}</strong></div>
+      <div>⚔️ 空間彈反成功：<strong>${this.parryCount} 次</strong></div>
+      <div>⏱️ 戰鬥耗時：<strong>${elapsed} 秒</strong></div>
+    `;
+    document.getElementById('resultModal')?.classList.remove('hidden');
+  }
+}

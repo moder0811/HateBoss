@@ -1,0 +1,510 @@
+import Phaser from 'phaser';
+import { PersonaDef } from '../data/personas';
+
+export type BossAiState =
+  | 'PATROL'
+  | 'WINDUP_MISSILE'
+  | 'WINDUP_MAGIC'
+  | 'WINDUP_HEAVY_PIERCE'
+  | 'REFLECT_SHIELD'
+  | 'STAGGERED'
+  | 'DEFEATED';
+
+export interface BossPart {
+  id: 'leftPart' | 'rightPart';
+  name: string;
+  hp: number;
+  maxHp: number;
+  destroyed: boolean;
+  container: Phaser.GameObjects.Container;
+  sprite: Phaser.GameObjects.Image;
+  glowRing: Phaser.GameObjects.Graphics;
+  hpFill: Phaser.GameObjects.Rectangle;
+  worldX: number;
+  worldY: number;
+  radius: number;
+}
+
+export interface BossAttackCallbacks {
+  onFireMissiles: (originX: number, originY: number) => void;
+  onFireMagic: (originX: number, originY: number, drainSp: boolean) => void;
+  onFireHeavyPierce: (originX: number, originY: number) => void;
+  onPhase2Trigger: () => void;
+  onPostureBreak: () => void;
+  onTelegraphBanner: (msg: string, isGold?: boolean) => void;
+  onSealWeapon: () => void;
+  onSpawnDecoy: (x: number, y: number) => void;
+  onReflectPenalty: (dmg: number) => void;
+}
+
+/**
+ * 5 大 Boss 統一分層骨架實體
+ * - 使用真實生成貼圖（六管飛彈艙、魔導反應爐）取代幾何方塊。
+ * - 支援自訂大頭照圓形合成並綁定頭部骨架，隨受擊、蓄力、破防同步擺動。
+ * - 依 PersonaDef 執行 5 套截然不同的專屬機制。
+ */
+export class BossEntity {
+  public readonly persona: PersonaDef;
+  public readonly root: Phaser.GameObjects.Container;
+  public readonly bodyContainer: Phaser.GameObjects.Container;
+  public readonly bodySprite: Phaser.GameObjects.Image;
+  public readonly faceOverlay: Phaser.GameObjects.Image | null = null;
+  public readonly auraGraphics: Phaser.GameObjects.Graphics;
+  public readonly capeGraphics: Phaser.GameObjects.Graphics;
+  public readonly leftArm: Phaser.GameObjects.Container;
+  public readonly rightArm: Phaser.GameObjects.Container;
+  public readonly parts: BossPart[] = [];
+
+  private readonly speechContainer: Phaser.GameObjects.Container;
+  private readonly speechBg: Phaser.GameObjects.Graphics;
+  private readonly speechText: Phaser.GameObjects.Text;
+  private speechTimer = 2.6;
+
+  public hp: number;
+  public maxHp: number;
+  public posture = 0;
+  public readonly maxPosture = 100;
+  public phase: 1 | 2 = 1;
+  public aiState: BossAiState = 'PATROL';
+
+  private baseY: number;
+  private vx = 115;
+  private stateTimer = 1.6;
+  private actionCooldown = 1.8;
+  private ceoHealTimer = 4.5;
+  private hitFlashTimer = 0;
+  private hitTilt = 0;
+  private phase2Triggered = false;
+  private smokeTimer = 0;
+
+  private readonly scene: Phaser.Scene;
+  private readonly callbacks: BossAttackCallbacks;
+
+  constructor(
+    scene: Phaser.Scene,
+    x: number,
+    y: number,
+    persona: PersonaDef,
+    faceTextureKey: string | null,
+    callbacks: BossAttackCallbacks
+  ) {
+    this.scene = scene;
+    this.baseY = y;
+    this.persona = persona;
+    this.hp = persona.maxHp;
+    this.maxHp = persona.maxHp;
+    this.callbacks = callbacks;
+
+    this.root = scene.add.container(x, y).setDepth(12);
+    this.auraGraphics = scene.add.graphics();
+    this.capeGraphics = scene.add.graphics();
+    this.root.add([this.auraGraphics, this.capeGraphics]);
+
+    this.leftArm = this.createArticulatedArm(-54, -6, true);
+    this.rightArm = this.createArticulatedArm(54, -6, false);
+    this.root.add([this.leftArm, this.rightArm]);
+
+    // 本體＋自訂大頭照頭部貼合
+    this.bodyContainer = scene.add.container(0, 0);
+    this.bodySprite = scene.add.image(0, 6, persona.bodyTexture);
+    const targetHeight = 205;
+    const scale = targetHeight / this.bodySprite.height;
+    this.bodySprite.setScale(scale);
+    this.bodyContainer.add(this.bodySprite);
+
+    if (faceTextureKey && scene.textures.exists(faceTextureKey)) {
+      this.faceOverlay = scene.add.image(0, -64, faceTextureKey);
+      const faceSize = 62;
+      this.faceOverlay.setDisplaySize(faceSize, faceSize);
+      this.bodyContainer.add(this.faceOverlay);
+    }
+
+    this.root.add(this.bodyContainer);
+
+    // 使用真實去背生成貼圖掛載左右部位
+    this.parts.push(this.createPart('leftPart', persona.leftPartName, -92, -20, 'part_missile_pod', 0xf97316));
+    this.parts.push(this.createPart('rightPart', persona.rightPartName, 92, -20, 'part_arcane_core', 0x38bdf8));
+
+    // 酸話對話框
+    this.speechContainer = scene.add.container(104, -118);
+    this.speechBg = scene.add.graphics();
+    this.speechText = scene.add
+      .text(0, 0, persona.quotes[0], {
+        fontFamily: '"Microsoft JhengHei", sans-serif',
+        fontSize: '13px',
+        fontStyle: 'bold',
+        color: '#18181b',
+      })
+      .setOrigin(0.5);
+    this.speechContainer.add([this.speechBg, this.speechText]);
+    this.root.add(this.speechContainer);
+    this.setSpeech(persona.quotes[0], 2.8);
+  }
+
+  private createArticulatedArm(ox: number, oy: number, isLeft: boolean): Phaser.GameObjects.Container {
+    const arm = this.scene.add.container(ox, oy);
+    const g = this.scene.add.graphics();
+    const dir = isLeft ? -1 : 1;
+
+    g.fillStyle(this.persona.capeColor, 1);
+    g.lineStyle(2, this.persona.accentColor, 0.9);
+    g.fillRoundedRect(dir > 0 ? -4 : -14, 0, 18, 44, 6);
+    g.strokeRoundedRect(dir > 0 ? -4 : -14, 0, 18, 44, 6);
+    g.fillStyle(this.persona.accentColor, 0.95);
+    g.fillCircle(dir * 5, 4, 5);
+    arm.add(g);
+    return arm;
+  }
+
+  private createPart(
+    id: 'leftPart' | 'rightPart',
+    name: string,
+    ox: number,
+    oy: number,
+    textureKey: string,
+    barColor: number
+  ): BossPart {
+    const container = this.scene.add.container(ox, oy);
+    const glowRing = this.scene.add.graphics();
+
+    const sprite = this.scene.add.image(0, 0, textureKey);
+    sprite.setDisplaySize(58, 58);
+    if (id === 'rightPart') {
+      sprite.setBlendMode(Phaser.BlendModes.ADD);
+    }
+
+    const hpBg = this.scene.add.rectangle(0, -35, 50, 5, 0x09090b, 0.9);
+    const hpFill = this.scene.add.rectangle(-25, -35, 50, 3.5, barColor, 1).setOrigin(0, 0.5);
+
+    container.add([glowRing, sprite, hpBg, hpFill]);
+    this.root.add(container);
+
+    return {
+      id,
+      name,
+      hp: 420,
+      maxHp: 420,
+      destroyed: false,
+      container,
+      sprite,
+      glowRing,
+      hpFill,
+      worldX: this.root.x + ox,
+      worldY: this.root.y + oy,
+      radius: 32,
+    };
+  }
+
+  public setSpeech(text: string, duration = 2.6): void {
+    this.speechText.setText(text);
+    const w = Math.max(115, this.speechText.width + 24);
+    const h = 32;
+    this.speechBg.clear();
+    this.speechBg.fillStyle(0xffffff, 0.96);
+    this.speechBg.lineStyle(2.5, 0x09090b, 1);
+    this.speechBg.fillRoundedRect(-w / 2, -h / 2, w, h, 8);
+    this.speechBg.strokeRoundedRect(-w / 2, -h / 2, w, h, 8);
+    this.speechBg.fillStyle(0xffffff, 1);
+    this.speechBg.fillTriangle(-14, h / 2 - 1, -24, h / 2 + 12, -4, h / 2 - 1);
+    this.speechContainer.setVisible(true);
+    this.speechTimer = duration;
+  }
+
+  public update(dt: number, timeSec: number, playerCoverDuration: number, minX: number, maxX: number): void {
+    if (this.aiState === 'DEFEATED') return;
+
+    this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+    this.hitTilt = Phaser.Math.Linear(this.hitTilt, 0, Math.min(1, dt * 10));
+    this.bodySprite.alpha = this.hitFlashTimer > 0 ? 0.68 : 1;
+
+    this.speechTimer -= dt;
+    if (this.speechTimer <= 0) {
+      this.speechContainer.setVisible(false);
+    }
+
+    this.drawCapeAndAura(timeSec);
+
+    // 部位旋轉與損毀冒煙
+    for (const part of this.parts) {
+      part.worldX = this.root.x + part.container.x;
+      part.worldY = this.root.y + part.container.y;
+      part.glowRing.clear();
+
+      if (part.id === 'rightPart' && !part.destroyed) {
+        part.sprite.rotation += dt * (this.aiState === 'WINDUP_MAGIC' ? 5.5 : 1.4);
+      }
+      if (part.destroyed) {
+        part.container.alpha = 0.32;
+        part.container.rotation = part.id === 'leftPart' ? -0.25 : 0.25;
+      }
+    }
+
+    this.smokeTimer -= dt;
+    if (this.smokeTimer <= 0) {
+      this.smokeTimer = 0.24;
+      for (const part of this.parts) {
+        if (part.destroyed) this.spawnSmokePuff(part.worldX, part.worldY);
+      }
+    }
+
+    // 小氣 CEO 專屬：右部位「畫大餅投影機」存活時定時回血
+    if (this.persona.specialMechanic === 'ceoVaultHeal' && !this.parts[1].destroyed && this.aiState !== 'STAGGERED') {
+      this.ceoHealTimer -= dt;
+      if (this.ceoHealTimer <= 0) {
+        this.ceoHealTimer = 5.0;
+        this.hp = Math.min(this.maxHp, this.hp + 65);
+        this.setSpeech('畫大餅回血 +65 HP！', 2.0);
+      }
+    }
+
+    if (this.aiState === 'STAGGERED') {
+      this.stateTimer -= dt;
+      this.bodyContainer.y = Phaser.Math.Linear(this.bodyContainer.y, 18, Math.min(1, dt * 8));
+      this.bodyContainer.rotation = Math.sin(timeSec * 18) * 0.07;
+      this.leftArm.rotation = 0.55;
+      this.rightArm.rotation = -0.55;
+      if (this.stateTimer <= 0) {
+        this.posture = 0;
+        this.aiState = 'PATROL';
+        this.actionCooldown = 1.2;
+      }
+      return;
+    }
+
+    if (this.aiState === 'REFLECT_SHIELD') {
+      this.stateTimer -= dt;
+      this.bodyContainer.y = -6;
+      if (this.stateTimer <= 0) {
+        this.aiState = 'PATROL';
+        this.actionCooldown = 1.6;
+      }
+      return;
+    }
+
+    const breathe = 1 + Math.sin(timeSec * 3.8) * 0.02;
+    this.bodyContainer.setScale(breathe, 2 - breathe);
+    this.bodyContainer.y = Phaser.Math.Linear(this.bodyContainer.y, 0, Math.min(1, dt * 8));
+    this.bodyContainer.rotation = this.hitTilt;
+
+    const armSwing = Math.sin(timeSec * 3.2) * 0.14;
+    this.leftArm.rotation = armSwing;
+    this.rightArm.rotation = -armSwing;
+
+    if (this.aiState === 'PATROL') {
+      const baseSpeed = this.persona.specialMechanic === 'colleagueDecoy' ? 165 : 112;
+      const speedMult = this.phase === 2 ? 1.35 : 1.0;
+      this.root.x += Math.sign(this.vx) * baseSpeed * speedMult * dt;
+      this.root.y = this.baseY + Math.sin(timeSec * 2.4) * 8;
+
+      if (this.root.x < minX) {
+        this.root.x = minX;
+        this.vx = Math.abs(this.vx);
+      } else if (this.root.x > maxX) {
+        this.root.x = maxX;
+        this.vx = -Math.abs(this.vx);
+      }
+
+      this.actionCooldown -= dt;
+      if (this.actionCooldown <= 0) {
+        this.chooseNextAttack(playerCoverDuration);
+      }
+    } else if (this.aiState === 'WINDUP_MISSILE') {
+      this.stateTimer -= dt;
+      const left = this.parts[0];
+      left.glowRing.lineStyle(3, 0xef4444, 0.9);
+      left.glowRing.strokeCircle(0, 0, 32 + Math.sin(timeSec * 24) * 4);
+      this.leftArm.rotation = 0.75;
+      if (this.stateTimer <= 0) {
+        this.callbacks.onFireMissiles(left.worldX, left.worldY);
+        this.aiState = 'PATROL';
+        this.actionCooldown = this.phase === 2 ? 1.5 : 2.1;
+      }
+    } else if (this.aiState === 'WINDUP_MAGIC') {
+      this.stateTimer -= dt;
+      const right = this.parts[1];
+      right.glowRing.lineStyle(3, 0x38bdf8, 0.92);
+      right.glowRing.strokeCircle(0, 0, 30 + Math.sin(timeSec * 26) * 4);
+      this.rightArm.rotation = -0.95;
+      if (this.stateTimer <= 0) {
+        const drainSp = this.persona.specialMechanic === 'hrSealSp';
+        this.callbacks.onFireMagic(right.worldX, right.worldY, drainSp);
+        this.aiState = 'PATROL';
+        this.actionCooldown = this.phase === 2 ? 1.4 : 2.0;
+      }
+    } else if (this.aiState === 'WINDUP_HEAVY_PIERCE') {
+      this.stateTimer -= dt;
+      this.bodyContainer.rotation = -0.14 + Math.sin(timeSec * 30) * 0.03;
+      this.bodyContainer.y = -10;
+      this.leftArm.rotation = 1.25;
+      this.rightArm.rotation = -1.25;
+      if (this.stateTimer <= 0) {
+        this.callbacks.onFireHeavyPierce(this.root.x, this.root.y - 16);
+        this.aiState = 'PATROL';
+        this.actionCooldown = 2.2;
+      }
+    }
+  }
+
+  private chooseNextAttack(playerCoverDuration: number): void {
+    const leftAlive = !this.parts[0].destroyed;
+    const rightAlive = !this.parts[1].destroyed;
+
+    if (Math.random() < 0.72) {
+      const q = this.persona.quotes[Math.floor(Math.random() * this.persona.quotes.length)];
+      this.setSpeech(q, 2.4);
+    }
+
+    // 傲嬌女友專屬：冷戰反傷護盾
+    if (this.persona.specialMechanic === 'girlfriendReflect' && Math.random() < 0.32) {
+      this.aiState = 'REFLECT_SHIELD';
+      this.stateTimer = 2.8;
+      this.setSpeech('現在別跟我說話！(反傷護盾)', 2.8);
+      this.callbacks.onTelegraphBanner('💔 傲嬌女友開啟【冷戰反傷護盾】！停火 2.8 秒！');
+      return;
+    }
+
+    // 扣薪 HR 專屬：武器封印
+    if (this.persona.specialMechanic === 'hrSealSp' && rightAlive && Math.random() < 0.3) {
+      this.callbacks.onSealWeapon();
+    }
+
+    // 小報告同事專屬：瞬移分身干擾
+    if (this.persona.specialMechanic === 'colleagueDecoy' && Math.random() < 0.38) {
+      this.callbacks.onSpawnDecoy(this.root.x + (Math.random() < 0.5 ? -180 : 180), this.root.y + 10);
+    }
+
+    if (playerCoverDuration > 2.8 && Math.random() < 0.7) {
+      this.aiState = 'WINDUP_HEAVY_PIERCE';
+      this.stateTimer = 1.15;
+      this.callbacks.onTelegraphBanner(`⚠️ ${this.persona.title}蓄力【破掩體重擊】！準備彈反或閃避！`);
+      return;
+    }
+
+    const roll = Math.random();
+    if (leftAlive && roll < 0.42) {
+      this.aiState = 'WINDUP_MISSILE';
+      this.stateTimer = 0.65;
+    } else if (rightAlive && roll < 0.82) {
+      this.aiState = 'WINDUP_MAGIC';
+      this.stateTimer = 0.6;
+    } else {
+      this.aiState = 'WINDUP_HEAVY_PIERCE';
+      this.stateTimer = 1.15;
+      this.callbacks.onTelegraphBanner(`⚠️ ${this.persona.title}蓄力【破掩體重擊】！準備彈反或閃避！`);
+    }
+  }
+
+  private drawCapeAndAura(timeSec: number): void {
+    this.auraGraphics.clear();
+    this.capeGraphics.clear();
+
+    if (this.aiState === 'REFLECT_SHIELD') {
+      this.auraGraphics.lineStyle(5, 0xf43f5e, 0.9);
+      this.auraGraphics.strokeCircle(0, -10, 118 + Math.sin(timeSec * 14) * 6);
+    } else if (this.aiState === 'STAGGERED') {
+      this.auraGraphics.lineStyle(3.5, 0xfacc15, 0.85);
+      this.auraGraphics.strokeEllipse(0, 102, 150, 32);
+    } else if (this.phase === 2) {
+      const pulse = 0.4 + Math.sin(timeSec * 6) * 0.15;
+      this.auraGraphics.lineStyle(3, this.persona.accentColor, pulse);
+      this.auraGraphics.strokeEllipse(0, 102, 165, 34);
+    } else {
+      this.auraGraphics.fillStyle(0x000000, 0.45);
+      this.auraGraphics.fillEllipse(0, 102, 130, 26);
+    }
+
+    const sway = Math.sin(timeSec * 4.5) * 14;
+    this.capeGraphics.fillStyle(this.phase === 2 ? this.persona.accentColor : this.persona.capeColor, 0.85);
+    this.capeGraphics.fillPoints(
+      [
+        new Phaser.Math.Vector2(-40, -45),
+        new Phaser.Math.Vector2(40, -45),
+        new Phaser.Math.Vector2(66 + sway, 88),
+        new Phaser.Math.Vector2(sway * 0.5, 96),
+        new Phaser.Math.Vector2(-66 + sway, 88),
+      ],
+      true
+    );
+  }
+
+  private spawnSmokePuff(x: number, y: number): void {
+    const puff = this.scene.add.circle(x + (Math.random() - 0.5) * 12, y, 6, 0x52525b, 0.65);
+    this.scene.tweens.add({
+      targets: puff,
+      y: y - 30,
+      scale: 2.0,
+      alpha: 0,
+      duration: 480,
+      onComplete: () => puff.destroy(),
+    });
+  }
+
+  public applyDamage(amount: number, hitX: number, postureGain = 0): { actualDamage: number; staggeredNow: boolean } {
+    if (this.aiState === 'DEFEATED') return { actualDamage: 0, staggeredNow: false };
+
+    if (this.aiState === 'REFLECT_SHIELD') {
+      this.callbacks.onReflectPenalty(8);
+      return { actualDamage: 0, staggeredNow: false };
+    }
+
+    // 小氣 CEO 左部位「黃金保險箱」未破壞前減傷 35%
+    const vaultArmor = this.persona.specialMechanic === 'ceoVaultHeal' && !this.parts[0].destroyed ? 0.65 : 1.0;
+    const mult = (this.aiState === 'STAGGERED' ? 1.8 : 1.0) * vaultArmor;
+    const actualDamage = Math.round(amount * mult);
+    this.hp = Math.max(0, this.hp - actualDamage);
+    this.hitFlashTimer = 0.08;
+    this.hitTilt = hitX >= this.root.x ? -0.09 : 0.09;
+
+    if (Math.random() < 0.14) {
+      this.setSpeech(this.persona.hitQuotes[Math.floor(Math.random() * this.persona.hitQuotes.length)], 1.8);
+    }
+
+    let staggeredNow = false;
+    if (postureGain > 0 && this.aiState !== 'STAGGERED') {
+      this.posture = Math.min(this.maxPosture, this.posture + postureGain);
+      if (this.posture >= this.maxPosture) {
+        this.triggerStagger(3.6);
+        staggeredNow = true;
+      }
+    }
+
+    if (!this.phase2Triggered && this.hp > 0 && this.hp <= this.maxHp * 0.6) {
+      this.phase2Triggered = true;
+      this.phase = 2;
+      this.callbacks.onPhase2Trigger();
+    }
+
+    if (this.hp <= 0) {
+      this.aiState = 'DEFEATED';
+      this.scene.tweens.add({
+        targets: this.root,
+        y: this.root.y + 50,
+        angle: 14,
+        alpha: 0.25,
+        duration: 700,
+      });
+    }
+
+    return { actualDamage, staggeredNow };
+  }
+
+  public damagePart(part: BossPart, amount: number): boolean {
+    if (part.destroyed || this.aiState === 'DEFEATED') return false;
+    part.hp = Math.max(0, part.hp - amount);
+    part.hpFill.width = 50 * (part.hp / part.maxHp);
+
+    if (part.hp <= 0) {
+      part.destroyed = true;
+      this.applyDamage(120, part.worldX, 35);
+      return true;
+    }
+    return false;
+  }
+
+  public triggerStagger(durationSec: number): void {
+    this.aiState = 'STAGGERED';
+    this.stateTimer = durationSec;
+    this.posture = this.maxPosture;
+    this.callbacks.onPostureBreak();
+  }
+}

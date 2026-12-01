@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>STRESS BUSTER v5.0 // Phaser 3 Vertical Slice</title>
+</head>
+<body>
+  <div id="app">
+    <div id="gameContainer"></div>
+
+    <!-- 頂部戰術 HUD -->
+    <div id="topHud" class="top-hud hidden">
+      <div class="boss-panel">
+        <div class="boss-header">
+          <span class="badge-warn">TARGET</span>
+          <span id="bossNameLabel">陳總 / 慣老闆 [P1]</span>
+          <span id="bossHpLabel" class="mono">2400 / 2400</span>
+        </div>
+        <div class="bar-track boss-hp-track">
+          <div id="bossHpFill" class="bar-fill boss-hp-fill"></div>
+        </div>
+        <div class="posture-row">
+          <span class="posture-label">POSTURE 架勢</span>
+          <div class="bar-track posture-track">
+            <div id="bossPostureFill" class="bar-fill posture-fill"></div>
+          </div>
+          <span id="bossStateTag" class="state-tag">PATROL</span>
+        </div>
+      </div>
+
+      <div class="top-controls">
+        <button id="muteBtn" class="icon-btn" title="音效開關">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+        </button>
+        <button id="pauseBtn" class="icon-btn" title="暫停 (ESC)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- 中央提示（破防 / 破掩體警告） -->
+    <div id="tacticalBanner" class="tactical-banner hidden"></div>
+
+    <!-- 底部玩家戰術 HUD -->
+    <div id="bottomHud" class="bottom-hud hidden">
+      <div class="player-bars">
+        <div class="bar-item">
+          <div class="bar-meta"><span>HP</span><span id="playerHpText" class="mono">150</span></div>
+          <div class="bar-track"><div id="playerHpFill" class="bar-fill hp-fill"></div></div>
+        </div>
+        <div class="bar-item">
+          <div class="bar-meta"><span>COVER 掩體</span><span id="coverHpText" class="mono">150</span></div>
+          <div class="bar-track"><div id="coverHpFill" class="bar-fill cover-fill"></div></div>
+        </div>
+        <div class="bar-item">
+          <div class="bar-meta"><span>SP 能量</span><span id="playerSpText" class="mono">100</span></div>
+          <div class="bar-track"><div id="playerSpFill" class="bar-fill sp-fill"></div></div>
+        </div>
+      </div>
+
+      <div class="weapon-dock">
+        <button id="wheelToggleBtn" class="wheel-pill-btn" title="開啟武器輪盤 (Q)">
+          <span id="currentWeaponIcon" class="weapon-icon-slot"></span>
+          <span id="currentWeaponLabel">戰術手槍</span>
+          <small>[Q]</small>
+        </button>
+        <div class="ammo-readout">
+          <span id="coverStateBadge" class="cover-badge in-cover">掩體內</span>
+          <span id="ammoText" class="mono ammo-text">12 / 12</span>
+        </div>
+      </div>
+
+      <div class="action-buttons">
+        <button id="dodgeLeftBtn" class="tac-btn" title="向左閃避 (A)">左閃避</button>
+        <button id="dodgeRightBtn" class="tac-btn" title="向右閃避 (D)">右閃避</button>
+        <button id="parryBtn" class="tac-btn parry-cta" title="空間彈反 (Space / 右鍵)">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14.5 17.5L3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2"/></svg>
+          <span>彈反</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 還原戰術科幻開局首頁 (支援 5 位 Boss 選角與本機大頭照更換) -->
+    <div id="titleModal" class="modal-backdrop title-backdrop">
+      <div class="modal-card setup-card">
+        <div class="title-header">
+          <span class="title-badge">OPERATION // STRESS BUSTER v5.0</span>
+          <h1>社畜壓力爆破射擊</h1>
+          <p class="title-sub">照片僅留本機｜按住左鍵探頭射擊・放開蹲回掩體自動換彈・[Q] 武器輪盤</p>
+        </div>
+
+        <div class="setup-compact">
+          <div class="face-preview-box">
+            <img id="facePreview" alt="目標頭像" />
+            <div class="upload-row">
+              <label for="photoUpload" class="upload-pill-btn">上傳照片</label>
+              <input id="photoUpload" type="file" accept="image/*" hidden />
+              <button id="clearPhotoBtn" type="button" class="secondary-btn">重設</button>
+            </div>
+          </div>
+
+          <div class="setup-fields">
+            <label class="field-label">選擇討厭的目標（各自擁有專屬機制）：</label>
+            <div class="persona-grid">
+              <button type="button" class="persona-btn active" data-persona="boss">慣老闆</button>
+              <button type="button" class="persona-btn" data-persona="ceo">小氣 CEO</button>
+              <button type="button" class="persona-btn" data-persona="hr">扣薪 HR</button>
+              <button type="button" class="persona-btn" data-persona="colleague">小報告同事</button>
+              <button type="button" class="persona-btn" data-persona="girlfriend">傲嬌女友</button>
+            </div>
+
+            <label class="field-label" for="bossInput">目標稱呼：</label>
+            <input id="bossInput" type="text" value="陳總 / 慣老闆" maxlength="20" />
+          </div>
+        </div>
+
+        <button id="deployBtn" class="primary-btn">拔槍開戰 / DEPLOY</button>
+      </div>
+    </div>
+
+    <!-- 環狀武器輪盤 (開啟時暫停時間) -->
+    <div id="weaponWheelModal" class="modal-backdrop wheel-backdrop hidden">
+      <div class="radial-wheel-wrap">
+        <svg id="radialWheelSvg" class="radial-svg" viewBox="0 0 400 400"></svg>
+        <div class="radial-hub">
+          <div id="wheelHubName" class="hub-title">戰術沙鷹手槍</div>
+          <div id="wheelHubDesc" class="hub-desc">精準點射紅圈弱點</div>
+          <div class="hub-hint">時間暫停中 ・ 點擊切換</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 結算面板 -->
+    <div id="resultModal" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <h2 id="resultTitle">MISSION COMPLETE</h2>
+        <div id="resultBody" class="result-body"></div>
+        <div class="result-actions">
+          <button id="retryBtn" class="primary-btn">再戰一場</button>
+          <button id="backMenuBtn" class="secondary-btn">更換目標</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
