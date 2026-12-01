@@ -244,6 +244,8 @@
       const x = boss.x + state.dodgeOffset * -0.35;
       const y = boss.y;
       const hpRatio = Math.max(0, boss.hp / boss.maxHp);
+      const phase = boss.phase || 1;
+      const t = performance.now() * 0.004;
       const hitJitterX = boss.hitFlash > 0 ? (Math.random() - 0.5) * 14 : 0;
       const hitJitterY = boss.hitFlash > 0 ? (Math.random() - 0.5) * 10 : 0;
 
@@ -258,39 +260,82 @@
         ctx.rotate(Math.sin(performance.now() * 0.025) * 0.12);
       }
 
-      // 腳下陰影
-      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      // 腳下戰術光環 / 陰影
+      ctx.fillStyle = phase === 3 ? 'rgba(225, 29, 72, 0.35)' : phase === 2 ? 'rgba(245, 158, 11, 0.28)' : 'rgba(0,0,0,0.48)';
       ctx.beginPath();
-      ctx.ellipse(0, 140, 74, 18, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 146, phase >= 2 ? 96 : 76, 20, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // 西裝身體
-      ctx.fillStyle = boss.persona.suitColor;
+      // 二階/三階變身背後靈氣與魔翼/機甲肩翼
+      if (phase >= 2 && hpRatio > 0) {
+        this._drawBossTransformationAura(ctx, boss, phase, t);
+      }
+
+      // 動態呼吸擺動雙臂
+      const armSwing = Math.sin(t * 1.4) * 0.12;
+      this._drawBossArms(ctx, boss, phase, armSwing);
+
+      // 立體修身西裝 / 魔王戰袍 (含漸層光影與翻領，非平面矩形)
+      const bodyGrad = ctx.createLinearGradient(-64, 15, 64, 145);
+      bodyGrad.addColorStop(0, phase === 3 ? '#4c0519' : boss.persona.coatColor);
+      bodyGrad.addColorStop(0.55, phase === 3 ? '#1c1917' : '#0f172a');
+      bodyGrad.addColorStop(1, '#09090b');
+
+      ctx.fillStyle = bodyGrad;
       ctx.beginPath();
-      ctx.roundRect(-60, 18, 120, 118, 22);
+      ctx.moveTo(-66, 28);
+      ctx.quadraticCurveTo(-74, 20, -42, 16);
+      ctx.lineTo(42, 16);
+      ctx.quadraticCurveTo(74, 20, 66, 28);
+      ctx.lineTo(54, 134);
+      ctx.quadraticCurveTo(0, 144, -54, 134);
+      ctx.closePath();
       ctx.fill();
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = phase >= 2 ? '#f59e0b' : 'rgba(255,255,255,0.22)';
       ctx.stroke();
 
-      // 襯衫領口 + 領帶
+      // 二階/三階肩甲與披風下擺
+      if (phase >= 2) {
+        ctx.fillStyle = phase === 3 ? '#e11d48' : '#f59e0b';
+        ctx.beginPath();
+        ctx.moveTo(-76, 18);
+        ctx.lineTo(-42, 14);
+        ctx.lineTo(-56, 36);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(76, 18);
+        ctx.lineTo(42, 14);
+        ctx.lineTo(56, 36);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // 襯衫 V 領 + 翻領陰影 + 領帶/裝飾
       ctx.fillStyle = '#f8fafc';
       ctx.beginPath();
-      ctx.moveTo(-24, 18);
-      ctx.lineTo(24, 18);
-      ctx.lineTo(0, 70);
+      ctx.moveTo(-22, 16);
+      ctx.lineTo(22, 16);
+      ctx.lineTo(0, 74);
       ctx.closePath();
       ctx.fill();
 
-      ctx.fillStyle = boss.persona.tieColor;
+      ctx.fillStyle = boss.persona.accentColor;
       ctx.beginPath();
-      ctx.moveTo(-8, 26);
-      ctx.lineTo(8, 26);
-      ctx.lineTo(12, 92);
-      ctx.lineTo(0, 108);
-      ctx.lineTo(-12, 92);
+      ctx.moveTo(-7, 22);
+      ctx.lineTo(7, 22);
+      ctx.lineTo(11, 88);
+      ctx.lineTo(0, 106);
+      ctx.lineTo(-11, 88);
       ctx.closePath();
       ctx.fill();
+
+      // 金屬腰帶扣
+      ctx.fillStyle = '#52525b';
+      ctx.fillRect(-48, 108, 96, 8);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(-10, 106, 20, 12);
 
       // 頭部照片圓框
       const headY = -44;
@@ -332,8 +377,8 @@
       }
       ctx.restore();
 
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = boss.staggerTimer > 0 ? '#facc15' : boss.hitFlash > 0 ? '#ef4444' : '#f8fafc';
+      ctx.lineWidth = phase === 3 ? 5 : 4;
+      ctx.strokeStyle = boss.staggerTimer > 0 ? '#facc15' : boss.hitFlash > 0 ? '#ef4444' : phase === 3 ? '#e11d48' : phase === 2 ? '#f59e0b' : '#f8fafc';
       ctx.beginPath();
       ctx.arc(0, headY, headR, 0, Math.PI * 2);
       ctx.stroke();
@@ -342,20 +387,137 @@
       if (hpRatio < 0.4) this._drawBandAid(ctx, -28, headY - 26, 0.5);
 
       if (hpRatio < 0.35 || boss.staggerTimer > 0) {
-        const t = performance.now() * 0.008;
+        const st = performance.now() * 0.008;
         for (let i = 0; i < 3; i++) {
-          const ang = t + (i * Math.PI * 2) / 3;
+          const ang = st + (i * Math.PI * 2) / 3;
           ctx.font = '20px sans-serif';
           ctx.textAlign = 'center';
           ctx.fillText('⭐', Math.cos(ang) * 52, headY - headR - 18 + Math.sin(ang) * 10);
         }
       }
 
-      // 漫畫爆炸鋸齒框台詞
       if (boss.speechTimer > 0 && boss.speechText) {
-        this._drawMangaShoutBubble(ctx, 48, headY - 68, boss.speechText);
+        this._drawMangaShoutBubble(ctx, 56, headY - 72, boss.speechText);
       }
 
+      ctx.restore();
+    }
+
+    /**
+     * 繪製 Boss 二階/三階變身魔翼與旋轉戰術法陣
+     */
+    _drawBossTransformationAura(ctx, boss, phase, t) {
+      ctx.save();
+      // 背後旋轉魔法環
+      ctx.save();
+      ctx.translate(0, 10);
+      ctx.rotate(t * (phase === 3 ? 1.8 : 1.0));
+      ctx.strokeStyle = phase === 3 ? 'rgba(225, 29, 72, 0.7)' : 'rgba(245, 158, 11, 0.55)';
+      ctx.lineWidth = phase === 3 ? 4 : 2.5;
+      ctx.setLineDash([18, 10]);
+      ctx.beginPath();
+      ctx.arc(0, 0, phase === 3 ? 128 : 102, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // 三階魔王展開巨型能量雙翼
+      if (phase === 3) {
+        const flap = Math.sin(t * 2.4) * 8;
+        ctx.fillStyle = 'rgba(225, 29, 72, 0.85)';
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 2.5;
+        for (const dir of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(dir * 35, 30);
+          ctx.lineTo(dir * 165, -45 + flap);
+          ctx.lineTo(dir * 135, 15 + flap * 0.5);
+          ctx.lineTo(dir * 155, 55);
+          ctx.lineTo(dir * 45, 85);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
+    /**
+     * 繪製立體擺動雙臂與各 Boss 專屬武器道具
+     */
+    _drawBossArms(ctx, boss, phase, swing) {
+      const coat = phase === 3 ? '#4c0519' : boss.persona.coatColor;
+      // 左臂
+      ctx.save();
+      ctx.translate(-62, 28);
+      ctx.rotate(0.25 + swing);
+      ctx.fillStyle = coat;
+      ctx.beginPath();
+      ctx.roundRect(-14, 0, 26, 76, 10);
+      ctx.fill();
+      ctx.fillStyle = '#fde68a';
+      ctx.beginPath();
+      ctx.arc(-1, 80, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // 右臂 + 專屬道具
+      ctx.save();
+      ctx.translate(62, 28);
+      ctx.rotate(-0.35 - swing * 1.4);
+      ctx.fillStyle = coat;
+      ctx.beginPath();
+      ctx.roundRect(-12, 0, 26, 76, 10);
+      ctx.fill();
+      ctx.fillStyle = '#fde68a';
+      ctx.beginPath();
+      ctx.arc(1, 80, 12, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 依 Boss 類型繪製專屬道具
+      const prop = boss.persona.propType;
+      ctx.translate(4, 84);
+      if (prop === 'goldbag') {
+        ctx.fillStyle = '#eab308';
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 14, 22, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#78350f';
+        ctx.font = '900 18px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('$', 0, 20);
+      } else if (prop === 'stamp') {
+        ctx.fillStyle = '#e11d48';
+        ctx.fillRect(-20, 4, 40, 22);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 12px "Microsoft JhengHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('扣薪', 0, 20);
+      } else if (prop === 'megaphone') {
+        ctx.fillStyle = '#a855f7';
+        ctx.beginPath();
+        ctx.moveTo(-6, 0);
+        ctx.lineTo(28, -14);
+        ctx.lineTo(28, 18);
+        ctx.lineTo(-6, 8);
+        ctx.closePath();
+        ctx.fill();
+      } else if (prop === 'hammer') {
+        ctx.fillStyle = '#f472b6';
+        ctx.beginPath();
+        ctx.roundRect(-24, -14, 48, 28, 8);
+        ctx.fill();
+      } else {
+        // 慣老闆指揮鞭
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(28, -28, 48, -10);
+        ctx.stroke();
+      }
       ctx.restore();
     }
 

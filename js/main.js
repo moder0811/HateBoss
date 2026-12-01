@@ -386,6 +386,7 @@
         name: customName,
         persona,
         faceImage: faceImg,
+        phase: 1,
         hp: persona.maxHp,
         maxHp: persona.maxHp,
         x: this.canvas.width * 0.5,
@@ -400,7 +401,7 @@
         speechTimer: 1.8
       };
 
-      document.getElementById('bossNameHud').textContent = `${persona.title}：${customName}`;
+      document.getElementById('bossNameHud').textContent = `[P1] ${customName}`;
       document.getElementById('setupModal').classList.add('hidden');
       document.getElementById('resultModal').classList.add('hidden');
       this._toggleWheel(false);
@@ -542,13 +543,29 @@
         boss.speechTimer = Math.max(0, boss.speechTimer - dt);
 
         const hpRatio = boss.hp / boss.maxHp;
-        if (!s.summonedStage1 && hpRatio <= 0.72) {
+        if (!s.summonedStage1 && hpRatio <= 0.66) {
           s.summonedStage1 = true;
+          boss.phase = 2;
+          boss.maxHp += 350;
+          boss.hp += 350;
+          boss.staggerTimer = 0.8;
+          s.shake = Math.max(s.shake, 22);
+          document.getElementById('bossNameHud').textContent = `[P2・${boss.persona.phaseNames[1]}] ${boss.name}`;
+          this._spawnExplosionParticles(boss.x, boss.y, '#f59e0b', 30);
+          this._addMangaSfx(boss.x, boss.y - 90, 'PHASE 2 覺醒!!', '#f59e0b', 32);
           this._summonMinions(boss, 2);
         }
-        if (!s.summonedStage2 && hpRatio <= 0.38) {
+        if (!s.summonedStage2 && hpRatio <= 0.34) {
           s.summonedStage2 = true;
+          boss.phase = 3;
+          boss.maxHp += 500;
+          boss.hp += 500;
+          boss.staggerTimer = 0.9;
+          s.shake = Math.max(s.shake, 28);
           Game.audio.intenseMode = true;
+          document.getElementById('bossNameHud').textContent = `[P3・${boss.persona.phaseNames[2]}] ${boss.name}`;
+          this._spawnExplosionParticles(boss.x, boss.y, '#e11d48', 42);
+          this._addMangaSfx(boss.x, boss.y - 95, 'FINAL FORM 魔王降臨!!', '#e11d48', 34);
           this._summonMinions(boss, 3);
         }
       }
@@ -878,21 +895,28 @@
 
     _spawnMagicProjectile(sx, sy, persona, customLabel) {
       Game.audio.playMagicCast();
-      const spell = Game.MAGIC_SPELLS[Math.floor(Math.random() * Game.MAGIC_SPELLS.length)];
+      const phase = this.state.boss ? (this.state.boss.phase || 1) : 1;
+      const tierSpells = Game.MAGIC_TIERS[phase] || Game.MAGIC_TIERS[1];
+      const count = customLabel ? 1 : phase; // 二階 2 連發、三階 3 連發元素魔法！
       const labels = persona.attackLabels;
-      const label = customLabel || labels[Math.floor(Math.random() * labels.length)];
-      const tx = this.canvas.width * 0.5 + (Math.random() - 0.5) * 120;
-      const ty = this.canvas.height * 0.72;
-      this.state.enemyProjectiles.push({
-        x: sx,
-        y: sy,
-        vx: (tx - sx) * spell.speed,
-        vy: (ty - sy) * spell.speed,
-        z: 0,
-        spell,
-        label
-      });
-      this._addMangaSfx(sx + 25, sy - 30, spell.sfxText, spell.midColor, 20);
+
+      for (let i = 0; i < count; i++) {
+        const spell = tierSpells[Math.floor(Math.random() * tierSpells.length)];
+        const label = customLabel || labels[Math.floor(Math.random() * labels.length)];
+        const spreadX = (i - (count - 1) / 2) * 145;
+        const tx = this.canvas.width * 0.5 + spreadX + (Math.random() - 0.5) * 60;
+        const ty = this.canvas.height * 0.72;
+        this.state.enemyProjectiles.push({
+          x: sx + spreadX * 0.25,
+          y: sy,
+          vx: (tx - sx) * spell.speed,
+          vy: (ty - sy) * spell.speed,
+          z: 0,
+          spell,
+          label
+        });
+        if (i === 0) this._addMangaSfx(sx + 25, sy - 30, spell.sfxText, spell.midColor, 20 + phase * 3);
+      }
     }
 
     _spawnExplosionParticles(x, y, color, count) {
