@@ -265,29 +265,39 @@
     }
 
     /**
-     * 綁定現代簡約圓形虛擬瞄準搖桿（支援觸控與滑鼠拖拉，推拉即瞄準任何角落＋自動開火／蓄力，放開即蹲回掩體）
+     * 綁定現代簡約圓形虛擬瞄準搖桿（1:1 即時位移追蹤：手指停，準心 0 毫秒立刻煞停，絕不漂移！）
      */
     _bindJoystick() {
       const zone = document.getElementById('aimJoystick');
       const knob = document.getElementById('aimKnob');
       if (!zone || !knob) return;
-      const maxR = 32;
+      const maxR = 36;
+      const sensitivity = 4.2; // 在 92px 圓圈內輕滑即可輕鬆指到螢幕四個角落
+      let prevX = null;
+      let prevY = null;
 
-      const updateStick = (clientX, clientY) => {
+      const moveStick = (clientX, clientY) => {
         const rect = zone.getBoundingClientRect();
         const cx = rect.left + rect.width * 0.5;
         const cy = rect.top + rect.height * 0.5;
-        let dx = clientX - cx;
-        let dy = clientY - cy;
-        const dist = Math.hypot(dx, dy);
+        let kx = clientX - cx;
+        let ky = clientY - cy;
+        const dist = Math.hypot(kx, ky);
         if (dist > maxR) {
-          dx = (dx / dist) * maxR;
-          dy = (dy / dist) * maxR;
+          kx = (kx / dist) * maxR;
+          ky = (ky / dist) * maxR;
         }
-        knob.style.transform = `translate(${dx}px, ${dy}px)`;
-        // 死區過濾 (8%)，微調穩定不抖動
-        this.state.joyVecX = Math.abs(dx / maxR) < 0.08 ? 0 : dx / maxR;
-        this.state.joyVecY = Math.abs(dy / maxR) < 0.08 ? 0 : dy / maxR;
+        knob.style.transform = `translate(${kx}px, ${ky}px)`;
+
+        // 1:1 即時增量移動準心：手指一停，dx/dy 立刻為 0，準心完全不往前滑！
+        if (prevX !== null && prevY !== null) {
+          const dx = (clientX - prevX) * sensitivity;
+          const dy = (clientY - prevY) * sensitivity;
+          this.state.mouseX = Math.max(20, Math.min(this.canvas.width - 20, this.state.mouseX + dx));
+          this.state.mouseY = Math.max(24, Math.min(this.canvas.height - 40, this.state.mouseY + dy));
+        }
+        prevX = clientX;
+        prevY = clientY;
       };
 
       const startStick = (clientX, clientY) => {
@@ -295,7 +305,9 @@
         this.state.joyActive = true;
         this.state.isTouchDevice = true;
         zone.classList.add('active');
-        updateStick(clientX, clientY);
+        prevX = clientX;
+        prevY = clientY;
+        moveStick(clientX, clientY);
         this.state.mouseDown = true;
         if (this.state.currentWeapon.chargeable) {
           this.state.charging = true;
@@ -311,8 +323,8 @@
           this._releaseChargedFire();
         }
         this.state.joyActive = false;
-        this.state.joyVecX = 0;
-        this.state.joyVecY = 0;
+        prevX = null;
+        prevY = null;
         this.state.mouseDown = false;
         this.state.charging = false;
         this.state.chargeRatio = 0;
@@ -330,7 +342,7 @@
         if (!this.state.joyActive) return;
         e.preventDefault();
         const t = e.touches[0];
-        updateStick(t.clientX, t.clientY);
+        moveStick(t.clientX, t.clientY);
       }, { passive: false });
 
       zone.addEventListener('touchend', (e) => {
@@ -344,7 +356,7 @@
         startStick(e.clientX, e.clientY);
       });
       global.addEventListener('mousemove', (e) => {
-        if (this.state.joyActive) updateStick(e.clientX, e.clientY);
+        if (this.state.joyActive) moveStick(e.clientX, e.clientY);
       });
       global.addEventListener('mouseup', () => {
         if (this.state.joyActive) endStick();
@@ -623,13 +635,6 @@
 
     _update(dt, now) {
       const s = this.state;
-
-      // 虛擬圓形搖桿連續瞄準移動（可指向螢幕任何角落）
-      if (s.joyActive) {
-        const joySpeed = 520;
-        s.mouseX = Math.max(20, Math.min(this.canvas.width - 20, s.mouseX + s.joyVecX * joySpeed * dt));
-        s.mouseY = Math.max(24, Math.min(this.canvas.height - 40, s.mouseY + s.joyVecY * joySpeed * dt));
-      }
 
       // 妮姬核心掩體機制：不按開火／蓄力時自動蹲回掩體躲子彈！
       s.inCover = !s.mouseDown && !s.charging && s.coverHp > 0;

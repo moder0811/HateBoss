@@ -234,16 +234,14 @@ body, html {
   width: 92px;
   height: 92px;
   border-radius: 50%;
-  background: rgba(18, 18, 20, 0.48);
-  border: 1.5px solid rgba(255, 255, 255, 0.32);
-  backdrop-filter: blur(4px);
+  background: rgba(18, 18, 20, 0.56);
+  border: 1.5px solid rgba(255, 255, 255, 0.36);
   display: flex;
   align-items: center;
   justify-content: center;
   pointer-events: auto;
   touch-action: none;
   flex-shrink: 0;
-  transition: border-color 0.15s, background 0.15s;
 }
 
 .aim-joystick.active {
@@ -499,16 +497,14 @@ body, html {
   width: 92px;
   height: 92px;
   border-radius: 50%;
-  background: rgba(18, 18, 20, 0.48);
-  border: 1.5px solid rgba(255, 255, 255, 0.32);
-  backdrop-filter: blur(4px);
+  background: rgba(18, 18, 20, 0.56);
+  border: 1.5px solid rgba(255, 255, 255, 0.36);
   display: flex;
   align-items: center;
   justify-content: center;
   pointer-events: auto;
   touch-action: none;
   flex-shrink: 0;
-  transition: border-color 0.15s, background 0.15s;
 }
 
 .aim-joystick.active {
