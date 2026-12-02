@@ -196,8 +196,28 @@ html, body {
   z-index: 10;
 }
 
+.hud-left-cluster {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.dodge-pair {
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.hud-right-cluster {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  pointer-events: auto;
+}
+
 .player-bars {
-  width: 220px;
+  width: 230px;
   background: rgba(9, 9, 11, 0.82);
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 10px;
@@ -431,19 +451,38 @@ html, body {
 }
 
 .tac-btn {
-  padding: 12px 14px;
+  padding: 10px 13px;
   border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.22);
   background: rgba(24, 24, 27, 0.88);
   color: #fff;
   font-size: 13px;
   font-weight: 800;
   cursor: pointer;
+  touch-action: manipulation;
+}
+
+.tac-btn.dodge-btn {
+  padding: 9px 12px;
+  background: rgba(15, 23, 42, 0.86);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #e0f2fe;
 }
 
 .tac-btn.parry-cta {
-  background: linear-gradient(135deg, #d97706, #b45309);
-  border-color: #fde047;
+  width: 62px;
+  height: 62px;
+  padding: 0;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 12px;
+  background: linear-gradient(135deg, #f59e0b, #b45309);
+  border: 2px solid #fde047;
+  box-shadow: 0 4px 16px rgba(245, 158, 11, 0.4);
 }
 
 .modal-backdrop {
@@ -713,16 +752,44 @@ html, body {
     bottom: 8px;
     flex-wrap: wrap;
     justify-content: space-between;
+    align-items: flex-end;
+    gap: 6px;
+  }
+
+  .weapon-dock {
+    order: 1;
+    width: 100%;
+    flex-direction: row;
+    justify-content: center;
     align-items: center;
     gap: 6px;
   }
 
-  .player-bars {
+  .hud-left-cluster {
     order: 2;
+    flex: 1;
+    min-width: 0;
+    max-width: 52%;
+    gap: 5px;
+  }
+
+  .dodge-pair {
+    width: 100%;
+    gap: 5px;
+  }
+
+  .tac-btn.dodge-btn {
+    flex: 1;
+    padding: 8px 6px;
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+
+  .player-bars {
     width: 100%;
     flex-direction: row;
-    padding: 6px 10px;
-    gap: 10px;
+    padding: 5px 8px;
+    gap: 6px;
   }
 
   .player-bars .bar-item {
@@ -731,33 +798,37 @@ html, body {
   }
 
   .bar-meta {
-    font-size: 10px;
+    font-size: 9.5px;
+  }
+
+  .hud-right-cluster {
+    order: 2;
+    align-items: flex-end;
+    gap: 8px;
+  }
+
+  .tac-btn.parry-cta {
+    width: 54px;
+    height: 54px;
+    font-size: 11px;
   }
 
   .aim-joystick {
-    order: 1;
-    width: 72px;
-    height: 72px;
+    width: 80px;
+    height: 80px;
   }
 
   .joystick-ring {
-    inset: 11px;
+    inset: 12px;
   }
 
   .joystick-knob {
-    width: 26px;
-    height: 26px;
-  }
-
-  .weapon-dock {
-    order: 1;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
+    width: 28px;
+    height: 28px;
   }
 
   .wheel-pill-btn {
-    padding: 7px 10px;
+    padding: 6px 10px;
     font-size: 12px;
     gap: 5px;
     white-space: nowrap;
@@ -779,18 +850,6 @@ html, body {
 
   .ammo-text {
     font-size: 12px;
-  }
-
-  .action-buttons {
-    order: 1;
-    gap: 5px;
-    margin-left: auto;
-  }
-
-  .tac-btn {
-    padding: 8px 9px;
-    font-size: 11.5px;
-    white-space: nowrap;
   }
 }
 

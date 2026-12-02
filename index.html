@@ -42,26 +42,27 @@
     <!-- 中央提示（破防 / 破掩體警告） -->
     <div id="tacticalBanner" class="tactical-banner hidden"></div>
 
-    <!-- 底部玩家戰術 HUD -->
+    <!-- 底部玩家戰術 HUD（左手閃避＋狀態｜中路武器｜右手彈反＋瞄準搖桿） -->
     <div id="bottomHud" class="bottom-hud hidden">
-      <div class="player-bars">
-        <div class="bar-item">
-          <div class="bar-meta"><span>HP</span><span id="playerHpText" class="mono">150</span></div>
-          <div class="bar-track"><div id="playerHpFill" class="bar-fill hp-fill"></div></div>
+      <div class="hud-left-cluster">
+        <div class="dodge-pair">
+          <button id="dodgeLeftBtn" class="tac-btn dodge-btn" title="向左閃避 (A)">◀ 閃避</button>
+          <button id="dodgeRightBtn" class="tac-btn dodge-btn" title="向右閃避 (D)">閃避 ▶</button>
         </div>
-        <div class="bar-item">
-          <div class="bar-meta"><span>COVER 掩體</span><span id="coverHpText" class="mono">150</span></div>
-          <div class="bar-track"><div id="coverHpFill" class="bar-fill cover-fill"></div></div>
+        <div class="player-bars">
+          <div class="bar-item">
+            <div class="bar-meta"><span>HP</span><span id="playerHpText" class="mono">150</span></div>
+            <div class="bar-track"><div id="playerHpFill" class="bar-fill hp-fill"></div></div>
+          </div>
+          <div class="bar-item">
+            <div class="bar-meta"><span>COVER</span><span id="coverHpText" class="mono">150</span></div>
+            <div class="bar-track"><div id="coverHpFill" class="bar-fill cover-fill"></div></div>
+          </div>
+          <div class="bar-item">
+            <div class="bar-meta"><span>SP</span><span id="playerSpText" class="mono">100</span></div>
+            <div class="bar-track"><div id="playerSpFill" class="bar-fill sp-fill"></div></div>
+          </div>
         </div>
-        <div class="bar-item">
-          <div class="bar-meta"><span>SP 能量</span><span id="playerSpText" class="mono">100</span></div>
-          <div class="bar-track"><div id="playerSpFill" class="bar-fill sp-fill"></div></div>
-        </div>
-      </div>
-
-      <div id="aimJoystick" class="aim-joystick" title="拖拉瞄準並開火，放開蹲回掩體">
-        <div class="joystick-ring"></div>
-        <div id="aimKnob" class="joystick-knob"></div>
       </div>
 
       <div class="weapon-dock">
@@ -76,13 +77,15 @@
         </div>
       </div>
 
-      <div class="action-buttons">
-        <button id="dodgeLeftBtn" class="tac-btn" title="向左閃避 (A)">左閃避</button>
-        <button id="dodgeRightBtn" class="tac-btn" title="向右閃避 (D)">右閃避</button>
+      <div class="hud-right-cluster">
         <button id="parryBtn" class="tac-btn parry-cta" title="空間彈反 (Space / 右鍵)">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14.5 17.5L3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2"/></svg>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14.5 17.5L3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2"/></svg>
           <span>彈反</span>
         </button>
+        <div id="aimJoystick" class="aim-joystick" title="拖拉瞄準並開火，放開蹲回掩體">
+          <div class="joystick-ring"></div>
+          <div id="aimKnob" class="joystick-knob"></div>
+        </div>
       </div>
     </div>
 
