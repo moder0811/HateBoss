@@ -62,6 +62,13 @@ export class BossEntity {
   private readonly speechText: Phaser.GameObjects.Text;
   private speechTimer = 2.6;
 
+  private readonly overheadContainer: Phaser.GameObjects.Container;
+  private readonly overheadNameText: Phaser.GameObjects.Text;
+  private readonly overheadHpText: Phaser.GameObjects.Text;
+  private readonly overheadHpFill: Phaser.GameObjects.Rectangle;
+  private readonly overheadPostureFill: Phaser.GameObjects.Rectangle;
+  private displayName: string;
+
   public hp: number;
   public maxHp: number;
   public posture = 0;
@@ -96,6 +103,7 @@ export class BossEntity {
     this.persona = persona;
     this.hp = persona.maxHp;
     this.maxHp = persona.maxHp;
+    this.displayName = persona.defaultName;
     this.callbacks = callbacks;
 
     this.root = scene.add.container(x, y).setDepth(12);
@@ -133,8 +141,50 @@ export class BossEntity {
     this.parts.push(this.createPart('leftPart', persona.leftPartName, -92, -20, 'part_missile_pod', 0xf97316));
     this.parts.push(this.createPart('rightPart', persona.rightPartName, 92, -20, 'part_arcane_core', 0x38bdf8));
 
-    // 酸話對話框
-    this.speechContainer = scene.add.container(104, -118);
+    // 頭頂跟隨血條、架勢條與名稱銘牌（取代頂部固定資訊條）
+    this.overheadContainer = scene.add.container(0, -158);
+    const hudBg = scene.add.graphics();
+    hudBg.fillStyle(0x09090b, 0.84);
+    hudBg.lineStyle(1.5, 0xffffff, 0.22);
+    hudBg.fillRoundedRect(-106, -22, 212, 42, 8);
+    hudBg.strokeRoundedRect(-106, -22, 212, 42, 8);
+
+    this.overheadNameText = scene.add
+      .text(-98, -17, `${this.displayName} [P1]`, {
+        fontFamily: '"Microsoft JhengHei", sans-serif',
+        fontSize: '11px',
+        fontStyle: 'bold',
+        color: '#f4f4f5',
+      })
+      .setOrigin(0, 0);
+
+    this.overheadHpText = scene.add
+      .text(98, -17, `${this.hp}`, {
+        fontFamily: 'ui-monospace, Consolas, monospace',
+        fontSize: '11px',
+        fontStyle: 'bold',
+        color: '#fca5a5',
+      })
+      .setOrigin(1, 0);
+
+    const hpTrack = scene.add.rectangle(-98, 2, 196, 7, 0xffffff, 0.14).setOrigin(0, 0.5);
+    this.overheadHpFill = scene.add.rectangle(-98, 2, 196, 7, 0xef4444, 1).setOrigin(0, 0.5);
+    const posTrack = scene.add.rectangle(-98, 12, 196, 4, 0xffffff, 0.12).setOrigin(0, 0.5);
+    this.overheadPostureFill = scene.add.rectangle(-98, 12, 0, 4, 0xfacc15, 1).setOrigin(0, 0.5);
+
+    this.overheadContainer.add([
+      hudBg,
+      this.overheadNameText,
+      this.overheadHpText,
+      hpTrack,
+      this.overheadHpFill,
+      posTrack,
+      this.overheadPostureFill,
+    ]);
+    this.root.add(this.overheadContainer);
+
+    // 酸話對話框（微調至右肩側上方，避免與頭頂血條重疊）
+    this.speechContainer = scene.add.container(126, -98);
     this.speechBg = scene.add.graphics();
     this.speechText = scene.add
       .text(0, 0, persona.quotes[0], {
@@ -246,6 +296,25 @@ export class BossEntity {
     this.baseScale = scale;
   }
 
+  public setBaseY(y: number): void {
+    this.baseY = y;
+    this.root.y = y;
+  }
+
+  public setDisplayName(name: string): void {
+    this.displayName = name;
+    this.updateOverheadHud();
+  }
+
+  private updateOverheadHud(): void {
+    const hpRatio = Math.max(0, this.hp / this.maxHp);
+    const posRatio = Math.max(0, Math.min(1, this.posture / this.maxPosture));
+    this.overheadHpFill.width = 196 * hpRatio;
+    this.overheadPostureFill.width = 196 * posRatio;
+    this.overheadNameText.setText(`${this.displayName} [P${this.phase}]`);
+    this.overheadHpText.setText(`${this.hp}`);
+  }
+
   public setSpeech(text: string, duration = 2.6): void {
     this.speechText.setText(text);
     const w = Math.max(115, this.speechText.width + 24);
@@ -277,6 +346,7 @@ export class BossEntity {
     }
 
     this.drawCapeAndAura(timeSec);
+    this.updateOverheadHud();
 
     // 部位旋轉與損毀冒煙（依 root.scale 同步更新世界座標）
     const rScale = this.root.scale;

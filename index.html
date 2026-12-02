@@ -11,26 +11,8 @@
   <div id="app">
     <div id="gameContainer"></div>
 
-    <!-- 頂部戰術 HUD -->
+    <!-- 頂部控制列（僅保留右上角全螢幕／音效／暫停，血條改為跟隨 Boss 頭頂） -->
     <div id="topHud" class="top-hud hidden">
-      <div class="boss-panel">
-        <div class="boss-header">
-          <span class="badge-warn">TARGET</span>
-          <span id="bossNameLabel">陳總 / 慣老闆 [P1]</span>
-          <span id="bossHpLabel" class="mono">2400 / 2400</span>
-        </div>
-        <div class="bar-track boss-hp-track">
-          <div id="bossHpFill" class="bar-fill boss-hp-fill"></div>
-        </div>
-        <div class="posture-row">
-          <span class="posture-label">POSTURE 架勢</span>
-          <div class="bar-track posture-track">
-            <div id="bossPostureFill" class="bar-fill posture-fill"></div>
-          </div>
-          <span id="bossStateTag" class="state-tag">PATROL</span>
-        </div>
-      </div>
-
       <div class="top-controls">
         <button id="fullscreenBtn" class="icon-btn" title="全螢幕切換">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>

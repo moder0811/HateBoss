@@ -438,7 +438,7 @@ export class BattleScene extends Phaser.Scene {
 
     const spawnBoss = (faceKey: string | null) => {
       if (token !== this.battleToken || !this.started) return;
-      this.boss = new BossEntity(this, width / 2, height * 0.32, persona, faceKey, {
+      this.boss = new BossEntity(this, width / 2, height * 0.4, persona, faceKey, {
         onFireMissiles: (ox, oy) => this.spawnMissileSalvo(ox, oy),
         onFireMagic: (ox, oy, drainSp) => this.spawnMagicOrb(ox, oy, drainSp),
         onFireHeavyPierce: (ox, oy) => this.spawnHeavyPierce(ox, oy),
@@ -466,6 +466,7 @@ export class BattleScene extends Phaser.Scene {
       const depthScale = this.computeBossDepthScale(height);
       this.boss.setBaseScale(depthScale);
       this.boss.root.setScale(depthScale);
+      this.boss.setDisplayName(this.bossName);
       this.syncHud();
     };
 
@@ -1856,7 +1857,7 @@ export class BattleScene extends Phaser.Scene {
     if (this.boss) {
       const margin = Math.min(200, width * 0.22);
       this.boss.root.x = Phaser.Math.Clamp(this.boss.root.x, margin, width - margin);
-      this.boss.root.y = height * 0.32;
+      this.boss.setBaseY(height * 0.4);
       this.boss.setBaseScale(this.computeBossDepthScale(height));
     }
   }
@@ -1935,14 +1936,6 @@ export class BattleScene extends Phaser.Scene {
 
   private syncHud(): void {
     if (!this.boss) return;
-    const hpPct = (this.boss.hp / this.boss.maxHp) * 100;
-    const posPct = (this.boss.posture / this.boss.maxPosture) * 100;
-
-    (document.getElementById('bossNameLabel') as HTMLElement).textContent = `${this.bossName} [P${this.boss.phase}]`;
-    (document.getElementById('bossHpLabel') as HTMLElement).textContent = `${this.boss.hp} / ${this.boss.maxHp}`;
-    (document.getElementById('bossHpFill') as HTMLElement).style.width = `${hpPct}%`;
-    (document.getElementById('bossPostureFill') as HTMLElement).style.width = `${posPct}%`;
-    (document.getElementById('bossStateTag') as HTMLElement).textContent = this.boss.aiState;
 
     (document.getElementById('playerHpFill') as HTMLElement).style.width = `${(this.playerHp / this.maxPlayerHp) * 100}%`;
     (document.getElementById('playerHpText') as HTMLElement).textContent = String(this.playerHp);

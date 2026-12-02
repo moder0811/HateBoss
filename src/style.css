@@ -50,7 +50,7 @@ html, body {
   left: 16px;
   right: 16px;
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
   align-items: flex-start;
   pointer-events: none;
   z-index: 10;
