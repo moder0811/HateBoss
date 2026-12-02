@@ -5,12 +5,12 @@ import { BattleScene } from './scenes/BattleScene';
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
   parent: 'gameContainer',
-  width: 1280,
-  height: 720,
   backgroundColor: '#09090b',
   scale: {
-    mode: Phaser.Scale.FIT,
+    mode: Phaser.Scale.RESIZE,
     autoCenter: Phaser.Scale.CENTER_BOTH,
+    width: window.innerWidth,
+    height: window.innerHeight,
   },
   scene: [BattleScene],
 };

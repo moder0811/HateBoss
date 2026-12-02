@@ -111,6 +111,9 @@ export class BattleScene extends Phaser.Scene {
   private redCircleTimer = 0;
   private minions: MinionUnit[] = [];
 
+  private bgImage: Phaser.GameObjects.Image | null = null;
+  private bgFallbackRect: Phaser.GameObjects.Rectangle | null = null;
+  private gridGfx!: Phaser.GameObjects.Graphics;
   private coverOverlay!: Phaser.GameObjects.Rectangle;
   private vignetteGfx!: Phaser.GameObjects.Graphics;
   private weaponGfx!: Phaser.GameObjects.Container;
@@ -168,23 +171,26 @@ export class BattleScene extends Phaser.Scene {
 
   public create(): void {
     const { width, height } = this.scale;
+    this.aimX = width / 2;
+    this.aimY = height * 0.36;
 
     if (this.textures.exists('bg_battlefield')) {
-      const bg = this.add.image(width / 2, height / 2, 'bg_battlefield');
-      const scale = Math.max(width / bg.width, height / bg.height);
-      bg.setScale(scale).setAlpha(0.76);
+      this.bgImage = this.add.image(width / 2, height / 2, 'bg_battlefield');
+      const scale = Math.max(width / this.bgImage.width, height / this.bgImage.height);
+      this.bgImage.setScale(scale).setAlpha(0.76);
     } else {
-      this.add.rectangle(width / 2, height / 2, width, height, 0x111827);
+      this.bgFallbackRect = this.add.rectangle(width / 2, height / 2, width, height, 0x111827);
     }
 
-    const grid = this.add.graphics();
-    grid.lineStyle(1, 0x38bdf8, 0.16);
-    for (let i = -5; i <= 5; i++) {
-      grid.lineBetween(width / 2 + i * 70, height * 0.48, width / 2 + i * 310, height);
-    }
+    this.gridGfx = this.add.graphics();
+    this.redrawGrid(width, height);
 
     this.coverOverlay = this.add.rectangle(width / 2, height - 46, width + 140, 108, 0x18181b, 0.9).setDepth(20);
     this.coverOverlay.setStrokeStyle(3, 0x38bdf8, 0.6);
+
+    this.scale.on('resize', (gameSize: Phaser.Structs.Size) => {
+      this.handleViewportResize(gameSize.width, gameSize.height);
+    });
 
     // 螢幕邊緣情境暗角（低血量紅閃／掩體藍光）
     this.vignetteGfx = this.add.graphics().setDepth(28);
@@ -1214,7 +1220,7 @@ export class BattleScene extends Phaser.Scene {
     }
 
     const cam = this.cameras.main;
-    const targetZoom = this.inCover ? 1.0 : 1.06;
+    const targetZoom = this.inCover ? 1.0 : 1.1;
     const targetScrollY = this.inCover ? 0 : -14;
     cam.zoom = Phaser.Math.Linear(cam.zoom, targetZoom, Math.min(1, dt * 9));
     cam.scrollY = Phaser.Math.Linear(cam.scrollY, targetScrollY, Math.min(1, dt * 9));
@@ -1263,7 +1269,8 @@ export class BattleScene extends Phaser.Scene {
       }
     }
 
-    this.boss.update(dt, timeSec, this.coverHoldTime, 200, width - 200);
+    const patrolMargin = Math.min(200, width * 0.22);
+    this.boss.update(dt, timeSec, this.coverHoldTime, patrolMargin, width - patrolMargin);
     this.updateMinions(dt);
     this.updateProjectiles(dt, timeSec);
     this.updateRedCircles(dt);
@@ -1577,8 +1584,9 @@ export class BattleScene extends Phaser.Scene {
     this.spawnComicSfx(width / 2 + 230, height * 0.31, 'ドドドドド!!', '#f87171', 10, 38);
 
     this.redCircleTimer = 5.5;
+    const rcSpreadX = Math.min(165, width * 0.28);
     for (let i = -1; i <= 1; i++) {
-      const rx = width / 2 + i * 165;
+      const rx = width / 2 + i * rcSpreadX;
       const ry = height * 0.34 + (i === 0 ? -35 : 20);
       const gfx = this.add.container(rx, ry).setDepth(22);
 
@@ -1605,8 +1613,9 @@ export class BattleScene extends Phaser.Scene {
       this.redCircles.push({ x: rx, y: ry, hp: 90, maxHp: 90, radius: 38, gfx, outerArc, timerArc });
     }
 
+    const minionSpreadX = Math.min(230, width * 0.34);
     for (const side of [-1, 1]) {
-      const mx = width / 2 + side * 230;
+      const mx = width / 2 + side * minionSpreadX;
       const my = height * 0.44;
       const sprite = this.add.image(mx, my, this.boss.persona.minionTexture).setScale(0.22).setDepth(14);
       const hpFill = this.add.rectangle(mx - 25, my - 46, 50, 5, 0xf97316).setOrigin(0, 0.5).setDepth(15);
@@ -1805,6 +1814,41 @@ export class BattleScene extends Phaser.Scene {
       this.crosshairGfx.lineBetween(x + spread, y, x + spread + 10, y);
       this.crosshairGfx.lineBetween(x, y - spread - 10, x, y - spread);
       this.crosshairGfx.lineBetween(x, y + spread, x, y + spread + 10);
+    }
+  }
+
+  private redrawGrid(width: number, height: number): void {
+    this.gridGfx.clear();
+    this.gridGfx.lineStyle(1, 0x38bdf8, 0.16);
+    for (let i = -5; i <= 5; i++) {
+      this.gridGfx.lineBetween(width / 2 + i * 70, height * 0.48, width / 2 + i * 310, height);
+    }
+  }
+
+  private handleViewportResize(width: number, height: number): void {
+    if (width <= 0 || height <= 0) return;
+    this.cameras.main.setViewport(0, 0, width, height);
+
+    if (this.bgImage) {
+      this.bgImage.setPosition(width / 2, height / 2);
+      const scale = Math.max(width / this.bgImage.width, height / this.bgImage.height);
+      this.bgImage.setScale(scale);
+    }
+    if (this.bgFallbackRect) {
+      this.bgFallbackRect.setPosition(width / 2, height / 2).setSize(width, height);
+    }
+
+    this.redrawGrid(width, height);
+    this.coverOverlay.setPosition(width / 2, this.inCover ? height - 46 : height + 44);
+    this.coverOverlay.setSize(width + 140, 108);
+
+    this.aimX = Phaser.Math.Clamp(this.aimX, 20, width - 20);
+    this.aimY = Phaser.Math.Clamp(this.aimY, 24, height - 40);
+
+    if (this.boss) {
+      const margin = Math.min(200, width * 0.22);
+      this.boss.root.x = Phaser.Math.Clamp(this.boss.root.x, margin, width - margin);
+      this.boss.root.y = height * 0.36;
     }
   }
 

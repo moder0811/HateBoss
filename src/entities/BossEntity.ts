@@ -111,10 +111,10 @@ export class BossEntity {
     this.rightArm = this.createArticulatedArm(54, -6, false);
     this.root.add([this.leftArm, this.rightArm]);
 
-    // 本體＋自訂或預設頭型貼合（保留全身比例與雙腳可視）
+    // 本體＋自訂或預設頭型貼合（放大比例強化壓迫感）
     this.bodyContainer = scene.add.container(0, 0);
     this.bodySprite = scene.add.image(0, -4, persona.bodyTexture);
-    const targetHeight = 195;
+    const targetHeight = 250;
     const scale = targetHeight / this.bodySprite.height;
     this.bodySprite.setScale(scale);
     this.bodyContainer.add(this.bodySprite);
