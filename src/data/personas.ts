@@ -1,5 +1,14 @@
 export type PersonaId = 'boss' | 'ceo' | 'hr' | 'colleague' | 'girlfriend' | 'blue_camp' | 'green_camp';
 
+export interface PuppetRigDef {
+  torsoTexture: string;
+  leftArmTexture: string;
+  rightArmTexture: string;
+  headIdleTexture: string;
+  headHitTexture: string;
+  headAngryTexture: string;
+}
+
 export interface PersonaDef {
   id: PersonaId;
   title: string;
@@ -9,6 +18,7 @@ export interface PersonaDef {
   minionTexture: string;
   bgTexture: string;
   hasFullBodyArt?: boolean;
+  puppet?: PuppetRigDef;
   capeColor: number;
   accentColor: number;
   leftPartName: string;
@@ -98,6 +108,14 @@ export const PERSONAS: Record<PersonaId, PersonaDef> = {
     bodyTexture: 'boss_girlfriend',
     minionTexture: 'minion_girlfriend',
     bgTexture: 'bg_girlfriend',
+    puppet: {
+      torsoTexture: 'boss_girlfriend_torso',
+      leftArmTexture: 'boss_girlfriend_arm_l',
+      rightArmTexture: 'boss_girlfriend_arm_r',
+      headIdleTexture: 'gf_head_idle',
+      headHitTexture: 'gf_head_hit',
+      headAngryTexture: 'gf_head_angry',
+    },
     capeColor: 0x831843,
     accentColor: 0xf472b6,
     leftPartName: '冷戰結界儀',

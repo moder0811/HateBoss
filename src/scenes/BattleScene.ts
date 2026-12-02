@@ -156,6 +156,12 @@ export class BattleScene extends Phaser.Scene {
     this.load.image('boss_hr', 'assets/boss_hr_body.png');
     this.load.image('boss_colleague', 'assets/boss_colleague_body.png');
     this.load.image('boss_girlfriend', 'assets/boss_girlfriend_body.png');
+    this.load.image('boss_girlfriend_torso', 'assets/boss_girlfriend_torso.png');
+    this.load.image('boss_girlfriend_arm_l', 'assets/boss_girlfriend_arm_l.png');
+    this.load.image('boss_girlfriend_arm_r', 'assets/boss_girlfriend_arm_r.png');
+    this.load.image('gf_head_idle', 'assets/gf_head_idle.png');
+    this.load.image('gf_head_hit', 'assets/gf_head_hit.png');
+    this.load.image('gf_head_angry', 'assets/gf_head_angry.png');
     this.load.image('boss_blue_camp', 'assets/boss_blue_camp.png');
     this.load.image('boss_green_camp', 'assets/boss_green_camp.png');
     this.load.image('minion_boss', 'assets/minion_boss.png');
@@ -416,6 +422,10 @@ export class BattleScene extends Phaser.Scene {
       imgEl.src = this.selectedPersonaId === 'blue_camp' ? 'assets/avatar_blue_camp.png' : 'assets/avatar_green_camp.png';
       return;
     }
+    if (persona.puppet && !this.customFaceDataUrl) {
+      imgEl.src = `assets/${persona.puppet.headIdleTexture}.png`;
+      return;
+    }
     imgEl.src = this.customFaceDataUrl || this.createPresetFacePreviewUrl(this.selectedPersonaId);
   }
 
@@ -507,7 +517,7 @@ export class BattleScene extends Phaser.Scene {
       this.syncHud();
     };
 
-    if (persona.hasFullBodyArt) {
+    if (persona.hasFullBodyArt || (persona.puppet && !this.customFaceDataUrl)) {
       spawnBoss(null);
     } else {
       const faceSourceUrl = this.customFaceDataUrl || this.createPresetFacePreviewUrl(this.selectedPersonaId);

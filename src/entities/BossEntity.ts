@@ -49,6 +49,7 @@ export class BossEntity {
   public readonly bodyContainer: Phaser.GameObjects.Container;
   public readonly bodySprite: Phaser.GameObjects.Image;
   public readonly faceOverlay: Phaser.GameObjects.Image | null = null;
+  public readonly puppetHead: Phaser.GameObjects.Image | null = null;
   public readonly auraGraphics: Phaser.GameObjects.Graphics;
   public readonly capeGraphics: Phaser.GameObjects.Graphics;
   public readonly leftLeg: Phaser.GameObjects.Container;
@@ -127,20 +128,38 @@ export class BossEntity {
       this.rightArm.setVisible(false);
     }
 
-    // 本體＋自訂或預設頭型貼合
+    // 本體＋紙娃娃拆件雙臂＋自訂或預設多表情頭像
     this.bodyContainer = scene.add.container(0, 0);
-    this.bodySprite = scene.add.image(0, -4, persona.bodyTexture);
+    const torsoKey = persona.puppet && scene.textures.exists(persona.puppet.torsoTexture)
+      ? persona.puppet.torsoTexture
+      : persona.bodyTexture;
+    this.bodySprite = scene.add.image(0, -4, torsoKey);
     const targetHeight = 250;
     const scale = targetHeight / this.bodySprite.height;
     this.bodySprite.setScale(scale);
     this.bodyContainer.add(this.bodySprite);
 
+    if (persona.puppet && scene.textures.exists(persona.puppet.leftArmTexture) && scene.textures.exists(persona.puppet.rightArmTexture)) {
+      this.leftArm.removeAll(true);
+      this.rightArm.removeAll(true);
+      this.leftArm.setPosition(-44, -66);
+      this.rightArm.setPosition(44, -66);
+      const lArmImg = scene.add.image(0, 0, persona.puppet.leftArmTexture).setOrigin(0.88, 0.08).setScale(scale);
+      const rArmImg = scene.add.image(0, 0, persona.puppet.rightArmTexture).setOrigin(0.12, 0.08).setScale(scale);
+      this.leftArm.add(lArmImg);
+      this.rightArm.add(rArmImg);
+    }
+
     if (faceTextureKey && scene.textures.exists(faceTextureKey)) {
-      const faceY = persona.hasFullBodyArt ? -96 : -72;
+      const faceY = persona.hasFullBodyArt ? -96 : persona.puppet ? -104 : -72;
       const faceSize = persona.hasFullBodyArt ? 44 : 62;
       this.faceOverlay = scene.add.image(0, faceY, faceTextureKey);
       this.faceOverlay.setDisplaySize(faceSize, faceSize);
       this.bodyContainer.add(this.faceOverlay);
+    } else if (persona.puppet && scene.textures.exists(persona.puppet.headIdleTexture)) {
+      this.puppetHead = scene.add.image(0, -108, persona.puppet.headIdleTexture);
+      this.puppetHead.setDisplaySize(98, 98);
+      this.bodyContainer.add(this.puppetHead);
     }
 
     this.root.add(this.bodyContainer);
@@ -347,6 +366,20 @@ export class BossEntity {
     this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
     this.hitTilt = Phaser.Math.Linear(this.hitTilt, 0, Math.min(1, dt * 10));
     this.bodySprite.alpha = this.hitFlashTimer > 0 ? 0.68 : 1;
+
+    if (this.puppetHead && this.persona.puppet) {
+      const targetHead =
+        this.hitFlashTimer > 0 || this.aiState === 'STAGGERED'
+          ? this.persona.puppet.headHitTexture
+          : this.aiState === 'REFLECT_SHIELD' || this.aiState.startsWith('WINDUP')
+            ? this.persona.puppet.headAngryTexture
+            : this.persona.puppet.headIdleTexture;
+      if (this.puppetHead.texture.key !== targetHead && this.scene.textures.exists(targetHead)) {
+        this.puppetHead.setTexture(targetHead);
+        this.puppetHead.setDisplaySize(98, 98);
+      }
+      this.puppetHead.angle = Math.sin(timeSec * 2.8) * 2.5 + this.hitTilt * 45;
+    }
 
     this.speechTimer -= dt;
     if (this.speechTimer <= 0) {
