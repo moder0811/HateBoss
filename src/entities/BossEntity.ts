@@ -43,6 +43,17 @@ export interface BossAttackCallbacks {
  * - 支援自訂大頭照圓形合成並綁定頭部骨架，隨受擊、蓄力、破防同步擺動。
  * - 依 PersonaDef 執行 5 套截然不同的專屬機制。
  */
+interface PixelAnimMeta {
+  frameWidth: number;
+  frameHeight: number;
+  animations: Record<'idle' | 'attack' | 'hit' | 'stagger', { start: number; end: number; fps: number }>;
+  frames: Array<{
+    index: number;
+    anim: string;
+    headAnchor: { x: number; y: number; angleDeg: number; scale: number };
+  }>;
+}
+
 export class BossEntity {
   public readonly persona: PersonaDef;
   public readonly root: Phaser.GameObjects.Container;
@@ -87,6 +98,10 @@ export class BossEntity {
   private phase2Triggered = false;
   private smokeTimer = 0;
   private baseScale = 1.0;
+  private pixelMeta: PixelAnimMeta | null = null;
+  private pixelSprite: Phaser.GameObjects.Sprite | null = null;
+  private pixelScale = 1.0;
+  private pixelAnimClock = 0;
 
   private readonly scene: Phaser.Scene;
   private readonly callbacks: BossAttackCallbacks;
@@ -128,26 +143,44 @@ export class BossEntity {
       this.rightArm.setVisible(false);
     }
 
-    // 本體＋紙娃娃拆件雙臂＋自訂或預設多表情頭像
+    // 本體＋Blender 像素連續動作圖集 POC (慣老闆)＋紙娃娃拆件雙臂＋自訂或預設多表情頭像
     this.bodyContainer = scene.add.container(0, 0);
-    const torsoKey = persona.puppet && scene.textures.exists(persona.puppet.torsoTexture)
-      ? persona.puppet.torsoTexture
-      : persona.bodyTexture;
-    this.bodySprite = scene.add.image(0, -4, torsoKey);
-    const targetHeight = 250;
-    const scale = targetHeight / this.bodySprite.height;
-    this.bodySprite.setScale(scale);
-    this.bodyContainer.add(this.bodySprite);
+    const usePixelPoc =
+      persona.id === 'boss' &&
+      scene.textures.exists('boss_mecha_pixel') &&
+      scene.cache.json.exists('boss_mecha_pixel_meta');
 
-    if (persona.puppet && scene.textures.exists(persona.puppet.leftArmTexture) && scene.textures.exists(persona.puppet.rightArmTexture)) {
-      this.leftArm.removeAll(true);
-      this.rightArm.removeAll(true);
-      this.leftArm.setPosition(-44, -66);
-      this.rightArm.setPosition(44, -66);
-      const lArmImg = scene.add.image(0, 0, persona.puppet.leftArmTexture).setOrigin(0.88, 0.08).setScale(scale);
-      const rArmImg = scene.add.image(0, 0, persona.puppet.rightArmTexture).setOrigin(0.12, 0.08).setScale(scale);
-      this.leftArm.add(lArmImg);
-      this.rightArm.add(rArmImg);
+    if (usePixelPoc) {
+      this.pixelMeta = scene.cache.json.get('boss_mecha_pixel_meta') as PixelAnimMeta;
+      this.pixelScale = 250 / 128;
+      this.pixelSprite = scene.add.sprite(0, -4, 'boss_mecha_pixel', 0).setScale(this.pixelScale);
+      scene.textures.get('boss_mecha_pixel').setFilter(Phaser.Textures.FilterMode.NEAREST);
+      this.bodySprite = this.pixelSprite;
+      this.bodyContainer.add(this.pixelSprite);
+      this.leftLeg.setVisible(false);
+      this.rightLeg.setVisible(false);
+      this.leftArm.setVisible(false);
+      this.rightArm.setVisible(false);
+    } else {
+      const torsoKey = persona.puppet && scene.textures.exists(persona.puppet.torsoTexture)
+        ? persona.puppet.torsoTexture
+        : persona.bodyTexture;
+      this.bodySprite = scene.add.image(0, -4, torsoKey);
+      const targetHeight = 250;
+      const scale = targetHeight / this.bodySprite.height;
+      this.bodySprite.setScale(scale);
+      this.bodyContainer.add(this.bodySprite);
+
+      if (persona.puppet && scene.textures.exists(persona.puppet.leftArmTexture) && scene.textures.exists(persona.puppet.rightArmTexture)) {
+        this.leftArm.removeAll(true);
+        this.rightArm.removeAll(true);
+        this.leftArm.setPosition(-44, -66);
+        this.rightArm.setPosition(44, -66);
+        const lArmImg = scene.add.image(0, 0, persona.puppet.leftArmTexture).setOrigin(0.88, 0.08).setScale(scale);
+        const rArmImg = scene.add.image(0, 0, persona.puppet.rightArmTexture).setOrigin(0.12, 0.08).setScale(scale);
+        this.leftArm.add(lArmImg);
+        this.rightArm.add(rArmImg);
+      }
     }
 
     if (faceTextureKey && scene.textures.exists(faceTextureKey)) {
@@ -366,6 +399,31 @@ export class BossEntity {
     this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
     this.hitTilt = Phaser.Math.Linear(this.hitTilt, 0, Math.min(1, dt * 10));
     this.bodySprite.alpha = this.hitFlashTimer > 0 ? 0.68 : 1;
+
+    // 驅動 Blender 像素連續動作圖集與 2D 看板 headAnchor 精準對位
+    if (this.pixelSprite && this.pixelMeta) {
+      const animKey: keyof PixelAnimMeta['animations'] =
+        this.aiState === 'STAGGERED'
+          ? 'stagger'
+          : this.hitFlashTimer > 0
+            ? 'hit'
+            : this.aiState.startsWith('WINDUP')
+              ? 'attack'
+              : 'idle';
+      const animCfg = this.pixelMeta.animations[animKey];
+      const count = animCfg.end - animCfg.start + 1;
+      this.pixelAnimClock += dt * animCfg.fps;
+      const frameIdx = animCfg.start + (Math.floor(this.pixelAnimClock) % count);
+      this.pixelSprite.setFrame(frameIdx);
+
+      const frameData = this.pixelMeta.frames[frameIdx];
+      if (frameData && this.faceOverlay) {
+        const ax = (frameData.headAnchor.x - 64) * this.pixelScale;
+        const ay = -4 + (frameData.headAnchor.y - 64) * this.pixelScale;
+        this.faceOverlay.setPosition(ax, ay);
+        this.faceOverlay.angle = frameData.headAnchor.angleDeg;
+      }
+    }
 
     if (this.puppetHead && this.persona.puppet) {
       const targetHead =

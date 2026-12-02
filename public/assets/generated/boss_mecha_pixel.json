@@ -1,0 +1,232 @@
+{
+  "frameWidth": 128,
+  "frameHeight": 128,
+  "animations": {
+    "idle": {
+      "start": 0,
+      "end": 3,
+      "fps": 6
+    },
+    "attack": {
+      "start": 4,
+      "end": 9,
+      "fps": 10
+    },
+    "hit": {
+      "start": 10,
+      "end": 12,
+      "fps": 12
+    },
+    "stagger": {
+      "start": 13,
+      "end": 16,
+      "fps": 6
+    }
+  },
+  "frames": [
+    {
+      "index": 0,
+      "anim": "idle",
+      "frame": 0,
+      "file": "idle_0.png",
+      "headAnchor": {
+        "x": 64.0,
+        "y": 31.37,
+        "angleDeg": 0,
+        "scale": 1.0
+      }
+    },
+    {
+      "index": 1,
+      "anim": "idle",
+      "frame": 1,
+      "file": "idle_1.png",
+      "headAnchor": {
+        "x": 63.93,
+        "y": 29.89,
+        "angleDeg": 0,
+        "scale": 1.0
+      }
+    },
+    {
+      "index": 2,
+      "anim": "idle",
+      "frame": 2,
+      "file": "idle_2.png",
+      "headAnchor": {
+        "x": 64.0,
+        "y": 31.37,
+        "angleDeg": 0,
+        "scale": 1.0
+      }
+    },
+    {
+      "index": 3,
+      "anim": "idle",
+      "frame": 3,
+      "file": "idle_3.png",
+      "headAnchor": {
+        "x": 63.93,
+        "y": 32.9,
+        "angleDeg": 0,
+        "scale": 1.0
+      }
+    },
+    {
+      "index": 4,
+      "anim": "attack",
+      "frame": 0,
+      "file": "attack_0.png",
+      "headAnchor": {
+        "x": 64.78,
+        "y": 32.77,
+        "angleDeg": 0,
+        "scale": 1.0
+      }
+    },
+    {
+      "index": 5,
+      "anim": "attack",
+      "frame": 1,
+      "file": "attack_1.png",
+      "headAnchor": {
+        "x": 65.74,
+        "y": 30.24,
+        "angleDeg": 0,
+        "scale": 1.0
+      }
+    },
+    {
+      "index": 6,
+      "anim": "attack",
+      "frame": 2,
+      "file": "attack_2.png",
+      "headAnchor": {
+        "x": 65.69,
+        "y": 28.55,
+        "angleDeg": 0,
+        "scale": 1.0
+      }
+    },
+    {
+      "index": 7,
+      "anim": "attack",
+      "frame": 3,
+      "file": "attack_3.png",
+      "headAnchor": {
+        "x": 65.45,
+        "y": 35.26,
+        "angleDeg": 0,
+        "scale": 1.0
+      }
+    },
+    {
+      "index": 8,
+      "anim": "attack",
+      "frame": 4,
+      "file": "attack_4.png",
+      "headAnchor": {
+        "x": 64.58,
+        "y": 33.77,
+        "angleDeg": 0,
+        "scale": 1.0
+      }
+    },
+    {
+      "index": 9,
+      "anim": "attack",
+      "frame": 5,
+      "file": "attack_5.png",
+      "headAnchor": {
+        "x": 64.0,
+        "y": 31.4,
+        "angleDeg": 0,
+        "scale": 1.0
+      }
+    },
+    {
+      "index": 10,
+      "anim": "hit",
+      "frame": 0,
+      "file": "hit_0.png",
+      "headAnchor": {
+        "x": 72.29,
+        "y": 35.93,
+        "angleDeg": 10,
+        "scale": 1.0
+      }
+    },
+    {
+      "index": 11,
+      "anim": "hit",
+      "frame": 1,
+      "file": "hit_1.png",
+      "headAnchor": {
+        "x": 75.94,
+        "y": 39.42,
+        "angleDeg": 14,
+        "scale": 1.0
+      }
+    },
+    {
+      "index": 12,
+      "anim": "hit",
+      "frame": 2,
+      "file": "hit_2.png",
+      "headAnchor": {
+        "x": 67.16,
+        "y": 32.86,
+        "angleDeg": 4,
+        "scale": 1.0
+      }
+    },
+    {
+      "index": 13,
+      "anim": "stagger",
+      "frame": 0,
+      "file": "stagger_0.png",
+      "headAnchor": {
+        "x": 58.7,
+        "y": 42.95,
+        "angleDeg": -10,
+        "scale": 1.0
+      }
+    },
+    {
+      "index": 14,
+      "anim": "stagger",
+      "frame": 1,
+      "file": "stagger_1.png",
+      "headAnchor": {
+        "x": 57.48,
+        "y": 47.98,
+        "angleDeg": -14,
+        "scale": 1.0
+      }
+    },
+    {
+      "index": 15,
+      "anim": "stagger",
+      "frame": 2,
+      "file": "stagger_2.png",
+      "headAnchor": {
+        "x": 68.86,
+        "y": 45.91,
+        "angleDeg": 10,
+        "scale": 1.0
+      }
+    },
+    {
+      "index": 16,
+      "anim": "stagger",
+      "frame": 3,
+      "file": "stagger_3.png",
+      "headAnchor": {
+        "x": 60.05,
+        "y": 47.25,
+        "angleDeg": -8,
+        "scale": 1.0
+      }
+    }
+  ]
+}
