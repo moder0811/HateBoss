@@ -1708,12 +1708,12 @@ export class BattleScene extends Phaser.Scene {
     const pid = this.boss?.persona.id ?? 'boss';
     const isGf = pid === 'girlfriend';
     const salvoTagMap: Record<string, { label: string; tint: number; trail: number }> = {
-      girlfriend: { label: '💔 已讀不回', tint: 0xf472b6, trail: 0xf472b6 },
-      ceo: { label: '💰 畫大餅', tint: 0xfacc15, trail: 0xfacc15 },
-      hr: { label: '📋 退假單', tint: 0xfb7185, trail: 0xfb7185 },
-      colleague: { label: '📸 截圖存證', tint: 0xc084fc, trail: 0xc084fc },
-      blue_camp: { label: '📘 白皮書', tint: 0x60a5fa, trail: 0x60a5fa },
-      green_camp: { label: '📢 聲波彈', tint: 0x34d399, trail: 0x34d399 },
+      girlfriend: { label: '已讀不回', tint: 0xf472b6, trail: 0xf472b6 },
+      ceo: { label: '畫大餅', tint: 0xfacc15, trail: 0xfacc15 },
+      hr: { label: '退假單', tint: 0xfb7185, trail: 0xfb7185 },
+      colleague: { label: '截圖存證', tint: 0xc084fc, trail: 0xc084fc },
+      blue_camp: { label: '白皮書', tint: 0x60a5fa, trail: 0x60a5fa },
+      green_camp: { label: '聲波彈', tint: 0x34d399, trail: 0x34d399 },
     };
     const theme = salvoTagMap[pid];
 
@@ -1782,23 +1782,23 @@ export class BattleScene extends Phaser.Scene {
     const pid = this.boss?.persona.id ?? 'boss';
     const personaSpells: Record<string, MagicSpellTheme[]> = {
       girlfriend: [
-        { label: '💔「自己想錯在哪!!」', textureKey: 'vfx_fire_orb', tint: 0xf472b6, textColor: '#f9a8d4', damage: 16 },
-        { label: '💬「別人的男友都…」', textureKey: 'vfx_lightning_orb', tint: 0xfb7185, textColor: '#fda4af', damage: 17 },
+        { label: '「自己想錯在哪!!」', textureKey: 'vfx_fire_orb', tint: 0xf472b6, textColor: '#f9a8d4', damage: 16 },
+        { label: '「別人的男友都…」', textureKey: 'vfx_lightning_orb', tint: 0xfb7185, textColor: '#fda4af', damage: 17 },
       ],
       ceo: [
-        { label: '💰 今年沒年終!!', textureKey: 'vfx_fire_orb', tint: 0xfacc15, textColor: '#fef08a', damage: 16 },
+        { label: '今年沒年終!!', textureKey: 'vfx_fire_orb', tint: 0xfacc15, textColor: '#fef08a', damage: 16 },
       ],
       hr: [
-        { label: '📋 考績打丙等!!', textureKey: 'vfx_lightning_orb', tint: 0xfb7185, textColor: '#fda4af', damage: 16 },
+        { label: '考績打丙等!!', textureKey: 'vfx_lightning_orb', tint: 0xfb7185, textColor: '#fda4af', damage: 16 },
       ],
       colleague: [
-        { label: '📸 截圖給主管!!', textureKey: 'vfx_lightning_orb', tint: 0xc084fc, textColor: '#d8b4fe', damage: 15 },
+        { label: '截圖給主管!!', textureKey: 'vfx_lightning_orb', tint: 0xc084fc, textColor: '#d8b4fe', damage: 15 },
       ],
       blue_camp: [
-        { label: '✂️ 剪綵金剪刀斬!!', textureKey: 'vfx_heavy_slash', tint: 0x60a5fa, textColor: '#93c5fd', damage: 17 },
+        { label: '剪綵金剪刀斬!!', textureKey: 'vfx_heavy_slash', tint: 0x60a5fa, textColor: '#93c5fd', damage: 17 },
       ],
       green_camp: [
-        { label: '📢 直播大聲公!!', textureKey: 'vfx_lightning_orb', tint: 0x34d399, textColor: '#6ee7b7', damage: 17 },
+        { label: '直播大聲公!!', textureKey: 'vfx_lightning_orb', tint: 0x34d399, textColor: '#6ee7b7', damage: 17 },
       ],
     };
     const pool = pid === 'jiangshi_young'
@@ -2403,18 +2403,18 @@ export class BattleScene extends Phaser.Scene {
     const epilogue =
       this.selectedPersonaId === 'girlfriend'
         ? victory
-          ? '<div style="color:#f472b6;margin-top:6px;">💬 「好啦…看在你這麼認真哄我的份上，這次就原諒你！晚上吃火鍋！」</div>'
-          : '<div style="color:#fda4af;margin-top:6px;">💬 「自己去旁邊想清楚錯在哪再來找我！（提示：優先打爆冷戰結界儀）」</div>'
+          ? '<div style="color:#f472b6;margin-top:6px;">「好啦…看在你這麼認真哄我的份上，這次就原諒你！晚上吃火鍋！」</div>'
+          : '<div style="color:#fda4af;margin-top:6px;">「自己去旁邊想清楚錯在哪再來找我！（提示：優先打爆冷戰結界儀）」</div>'
         : '';
 
     (document.getElementById('resultTitle') as HTMLElement).textContent = victory
-      ? `🎉 ${this.boss.persona.title}擊破！壓力徹底釋放！`
-      : '😵 體力歸零！被職場魔法淹沒';
+      ? `${this.boss.persona.title}擊破！壓力徹底釋放！`
+      : '體力歸零！被職場壓力淹沒';
     (document.getElementById('resultBody') as HTMLElement).innerHTML = `
-      <div>🎯 累計輸出傷害：<strong>${this.totalDamage}</strong></div>
-      <div>⚔️ 空間彈反成功：<strong>${this.parryCount} 次</strong></div>
-      <div>⏱️ 戰鬥耗時：<strong>${elapsed} 秒</strong>${rewards.isNewBest ? ' <span style="color:#facc15;">★ 新紀錄!</span>' : ''}</div>
-      <div style="margin-top:6px;color:#facc15;">💰 獲得信用點：<strong>+${rewards.earnedCredits}</strong> ｜ 📘 戰鬥經驗：<strong>+${rewards.earnedData}</strong></div>
+      <div>累計輸出傷害：<strong>${this.totalDamage}</strong></div>
+      <div>空間彈反成功：<strong>${this.parryCount} 次</strong></div>
+      <div>戰鬥耗時：<strong>${elapsed} 秒</strong>${rewards.isNewBest ? ' <span style="color:#facc15;">[NEW RECORD]</span>' : ''}</div>
+      <div style="margin-top:6px;color:#facc15;">獲得信用點：<strong>+${rewards.earnedCredits}</strong> ｜ 戰鬥經驗：<strong>+${rewards.earnedData}</strong></div>
       ${epilogue}
     `;
     document.getElementById('resultModal')?.classList.remove('hidden');
@@ -2448,7 +2448,7 @@ export class BattleScene extends Phaser.Scene {
         <div style="display:flex;justify-content:space-between;align-items:center;padding:8px;background:rgba(255,255,255,0.05);border-radius:8px;">
           <div><strong>${u.name} (Lv.${lv}/5)</strong><div style="font-size:11px;color:#94a3b8;">${u.desc}</div></div>
           <button type="button" class="primary-btn shop-upg-btn" data-upg="${u.key}" ${maxed || this.saveData.credits < cost ? 'disabled' : ''} style="padding:4px 10px;font-size:12px;">
-            ${maxed ? '已滿級' : `💰 ${cost}`}
+            ${maxed ? '已滿級' : `${cost} 點`}
           </button>
         </div>
       `);
@@ -2460,9 +2460,12 @@ export class BattleScene extends Phaser.Scene {
       const cost = WEAPON_UNLOCK_COSTS[w.id];
       rows.push(`
         <div style="display:flex;justify-content:space-between;align-items:center;padding:8px;background:rgba(255,255,255,0.05);border-radius:8px;">
-          <div><strong>${w.name}</strong><div style="font-size:11px;color:#94a3b8;">${w.desc}</div></div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span style="color:${w.hexColor};display:inline-flex;">${getWeaponSvgHtml(w.id, 18)}</span>
+            <div><strong>${w.name}</strong><div style="font-size:11px;color:#94a3b8;">${w.desc}</div></div>
+          </div>
           <button type="button" class="secondary-btn shop-wpn-btn" data-wpn="${w.id}" ${owned || this.saveData.credits < cost ? 'disabled' : ''} style="padding:4px 10px;font-size:12px;">
-            ${owned ? '✅ 已擁有' : `解鎖 💰 ${cost}`}
+            ${owned ? '已擁有' : `解鎖 ${cost}`}
           </button>
         </div>
       `);

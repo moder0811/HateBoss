@@ -53,7 +53,10 @@
         <div class="ammo-readout">
           <span id="coverStateBadge" class="cover-badge in-cover">掩體內</span>
           <span id="ammoText" class="mono ammo-text">12 / 12</span>
-          <button id="reloadBtn" class="secondary-btn hidden" style="padding:2px 8px;font-size:11px;margin-left:6px;" title="主動換彈 (R) — 比打空自動裝填更快">🔄 換彈 [R]</button>
+          <button id="reloadBtn" class="secondary-btn hidden" style="padding:2px 8px;font-size:11px;margin-left:6px;display:inline-flex;align-items:center;gap:4px;" title="主動換彈 (R) — 比打空自動裝填更快">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+            <span>換彈 [R]</span>
+          </button>
         </div>
       </div>
 
@@ -66,7 +69,8 @@
           </button>
           <div class="right-cta-row">
             <button id="mudraBtn" class="tac-btn hidden" style="border-color:#2dd4bf;color:#99f6e4;" title="消耗 50 靈氣結印施法 (E)">
-              <span>🙏 結印 [E]</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              <span>結印 [E]</span>
             </button>
             <button id="ordnanceBtn" class="tac-btn ordnance-cta" title="一次性破甲 RPG (G) — 用完即消失">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10h14l4 2-4 2H3zM8 14v4M13 14v3"/></svg>
@@ -115,7 +119,7 @@
               <button type="button" class="persona-btn" data-persona="girlfriend">傲嬌女友</button>
               <button type="button" class="persona-btn" data-persona="blue_camp">藍營戰將</button>
               <button type="button" class="persona-btn" data-persona="green_camp">綠營戰將</button>
-              <button type="button" class="persona-btn" data-persona="jiangshi_young" style="border-color:#2dd4bf;color:#99f6e4;">🏮 天師：年輕殭屍</button>
+              <button type="button" class="persona-btn" data-persona="jiangshi_young" style="border-color:#2dd4bf;color:#99f6e4;">天師：年輕殭屍</button>
             </div>
 
             <label class="field-label" for="bossInput">目標稱呼：</label>
@@ -124,8 +128,17 @@
         </div>
 
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:12px;color:#e2e8f0;background:rgba(255,255,255,0.05);padding:6px 10px;border-radius:8px;">
-          <span>💰 信用點：<strong id="titleCredits" style="color:#facc15;">0</strong> ｜ 📘 戰鬥經驗：<strong id="titleBattleData" style="color:#38bdf8;">0</strong></span>
-          <button id="openShopBtn" type="button" class="secondary-btn" style="padding:4px 10px;font-size:12px;">🏪 軍火商店</button>
+          <span style="display:inline-flex;align-items:center;gap:6px;">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#facc15" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M9 10h6M9 14h6"/></svg>
+            信用點：<strong id="titleCredits" style="color:#facc15;">0</strong>
+            <span style="opacity:0.4;">|</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+            戰鬥經驗：<strong id="titleBattleData" style="color:#38bdf8;">0</strong>
+          </span>
+          <button id="openShopBtn" type="button" class="secondary-btn" style="padding:4px 10px;font-size:12px;display:inline-flex;align-items:center;gap:5px;">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+            <span>軍火商店</span>
+          </button>
         </div>
         <button id="deployBtn" class="primary-btn">拔槍開戰 / DEPLOY</button>
       </div>
@@ -146,7 +159,7 @@
     <!-- 結印 QTE 面板（天師模式專屬） -->
     <div id="mudraModal" class="modal-backdrop hidden" style="background:rgba(9,9,11,0.55);backdrop-filter:blur(2px);">
       <div class="modal-card" style="max-width:340px;text-align:center;">
-        <h3 style="margin:0 0 8px;color:#2dd4bf;">🙏 五雷結印（依序點擊 臨 ➜ 兵 ➜ 鬥）</h3>
+        <h3 style="margin:0 0 8px;color:#2dd4bf;">五雷結印（依序點擊 臨 ➜ 兵 ➜ 鬥）</h3>
         <div id="mudraProgress" style="font-size:18px;letter-spacing:6px;margin-bottom:12px;color:#facc15;">○ ○ ○</div>
         <div style="display:flex;gap:10px;justify-content:center;">
           <button type="button" class="primary-btn mudra-seal-btn" data-seal="臨" style="min-width:72px;">臨</button>
@@ -160,12 +173,15 @@
     <div id="shopModal" class="modal-backdrop hidden">
       <div class="modal-card" style="max-width:460px;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-          <h2 style="margin:0;font-size:18px;">🏪 社畜軍火商店 & 強化</h2>
-          <span style="font-size:13px;color:#facc15;">💰 <strong id="shopCredits">0</strong></span>
+          <h2 style="margin:0;font-size:18px;display:inline-flex;align-items:center;gap:6px;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#facc15" stroke-width="2"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+            <span>社畜軍火商店 & 強化</span>
+          </h2>
+          <span style="font-size:13px;color:#facc15;">信用點 <strong id="shopCredits">0</strong></span>
         </div>
         <div id="shopBody" style="display:flex;flex-direction:column;gap:8px;max-height:58vh;overflow-y:auto;margin-bottom:12px;"></div>
         <div style="display:flex;gap:8px;justify-content:flex-end;">
-          <button id="unlockAllDemoBtn" type="button" class="secondary-btn" style="font-size:12px;">🔓 試玩全武器解鎖</button>
+          <button id="unlockAllDemoBtn" type="button" class="secondary-btn" style="font-size:12px;">試玩全武器解鎖</button>
           <button id="closeShopBtn" type="button" class="primary-btn">返回整備</button>
         </div>
       </div>
