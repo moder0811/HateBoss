@@ -2445,22 +2445,40 @@ export class BattleScene extends Phaser.Scene {
       return;
     }
 
+    document.getElementById('titleModal')?.classList.add('hidden');
     speaker.textContent = '傲嬌女友 — 戰前對峙';
     text.textContent = '「你看看現在幾點了？訊息已讀三個小時是什麼意思？別跟我說你在加班寫程式！」';
-    choices.innerHTML = `
-      <button type="button" id="storyChoiceA" class="primary-btn">「寶貝我剛在修 Bug 啦！」（開局全滿防護罩）</button>
-      <button type="button" id="storyChoiceB" class="secondary-btn">「我們先冷靜一下好不好？」（額外獲得 +1 發 RPG）</button>
-    `;
-    modal.classList.remove('hidden');
+    choices.innerHTML = '';
 
+    let launched = false;
     const launch = (spBonus: number, rpgBonus: number) => {
+      if (launched) return;
+      launched = true;
       modal.classList.add('hidden');
       this.storyBonusSp = spBonus;
       this.storyBonusRpg = rpgBonus;
       this.startBattle(bossName);
     };
-    document.getElementById('storyChoiceA')?.addEventListener('click', () => launch(20, 0), { once: true });
-    document.getElementById('storyChoiceB')?.addEventListener('click', () => launch(0, 1), { once: true });
+
+    const btnA = document.createElement('button');
+    btnA.type = 'button';
+    btnA.id = 'storyChoiceA';
+    btnA.className = 'primary-btn';
+    btnA.style.cssText = 'width:100%;min-height:44px;padding:10px 14px;touch-action:manipulation;pointer-events:auto;';
+    btnA.textContent = '「寶貝我剛在修 Bug 啦！」（開局全滿防護罩）';
+    btnA.onclick = () => launch(20, 0);
+
+    const btnB = document.createElement('button');
+    btnB.type = 'button';
+    btnB.id = 'storyChoiceB';
+    btnB.className = 'secondary-btn';
+    btnB.style.cssText = 'width:100%;min-height:44px;padding:10px 14px;touch-action:manipulation;pointer-events:auto;background:rgba(63,63,70,0.95);color:#f8fafc;border:1px solid rgba(255,255,255,0.35);';
+    btnB.textContent = '「我們先冷靜一下好不好？」（額外獲得 +1 發 RPG）';
+    btnB.onclick = () => launch(0, 1);
+
+    choices.appendChild(btnA);
+    choices.appendChild(btnB);
+    modal.classList.remove('hidden');
     skipBtn.onclick = () => launch(0, 0);
   }
 }
