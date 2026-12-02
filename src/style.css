@@ -684,6 +684,18 @@ html, body {
   width: 100%;
 }
 
+.fixed-avatar-hint {
+  font-size: 11px;
+  font-weight: 700;
+  color: #94a3b8;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  padding: 6px 8px;
+  text-align: center;
+  width: 100%;
+}
+
 .upload-pill-btn {
   flex: 1;
   text-align: center;

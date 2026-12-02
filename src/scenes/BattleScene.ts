@@ -403,7 +403,19 @@ export class BattleScene extends Phaser.Scene {
 
   private updateFacePreview(): void {
     const imgEl = document.getElementById('facePreview') as HTMLImageElement | null;
+    const uploadRow = document.getElementById('uploadRow');
+    const fixedHint = document.getElementById('fixedAvatarHint');
+    const persona = PERSONAS[this.selectedPersonaId];
+    const isLocked = Boolean(persona.hasFullBodyArt);
+
+    uploadRow?.classList.toggle('hidden', isLocked);
+    fixedHint?.classList.toggle('hidden', !isLocked);
+
     if (!imgEl) return;
+    if (isLocked) {
+      imgEl.src = this.selectedPersonaId === 'blue_camp' ? 'assets/avatar_blue_camp.png' : 'assets/avatar_green_camp.png';
+      return;
+    }
     imgEl.src = this.customFaceDataUrl || this.createPresetFacePreviewUrl(this.selectedPersonaId);
   }
 
@@ -495,7 +507,7 @@ export class BattleScene extends Phaser.Scene {
       this.syncHud();
     };
 
-    if (persona.hasFullBodyArt && !this.customFaceDataUrl) {
+    if (persona.hasFullBodyArt) {
       spawnBoss(null);
     } else {
       const faceSourceUrl = this.customFaceDataUrl || this.createPresetFacePreviewUrl(this.selectedPersonaId);
