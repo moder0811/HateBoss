@@ -1705,13 +1705,57 @@ export class BattleScene extends Phaser.Scene {
 
   private spawnMissileSalvo(ox: number, oy: number): void {
     const { width, height } = this.scale;
-    // Phase 2+ 升級為 5 發扇形飛彈群，Phase 1 為 3 發
+    const pid = this.boss?.persona.id ?? 'boss';
+    const isGf = pid === 'girlfriend';
+    const salvoTagMap: Record<string, { label: string; tint: number; trail: number }> = {
+      girlfriend: { label: '💔 已讀不回', tint: 0xf472b6, trail: 0xf472b6 },
+      ceo: { label: '💰 畫大餅', tint: 0xfacc15, trail: 0xfacc15 },
+      hr: { label: '📋 退假單', tint: 0xfb7185, trail: 0xfb7185 },
+      colleague: { label: '📸 截圖存證', tint: 0xc084fc, trail: 0xc084fc },
+      blue_camp: { label: '📘 白皮書', tint: 0x60a5fa, trail: 0x60a5fa },
+      green_camp: { label: '📢 聲波彈', tint: 0x34d399, trail: 0x34d399 },
+    };
+    const theme = salvoTagMap[pid];
+
+    // Phase 2+ 升級為 5 發扇形齊射，Phase 1 為 3 發
     const fanOffsets = this.boss && this.boss.phase >= 2 ? [-2, -1, 0, 1, 2] : [-1, 0, 1];
     for (const i of fanOffsets) {
       if (this.projectiles.length >= 16) break;
       const gfx = this.add.container(ox, oy).setDepth(18);
-      const body = this.add.image(0, 0, 'vfx_missile').setDisplaySize(74, 74).setBlendMode(Phaser.BlendModes.ADD);
-      gfx.add(body);
+      let body: Phaser.GameObjects.Image | undefined;
+      if (isGf) {
+        const heart = this.add.graphics();
+        heart.fillStyle(0xf472b6, 0.95);
+        heart.fillCircle(-12, -8, 14);
+        heart.fillCircle(12, -8, 14);
+        heart.fillTriangle(-26, -2, 26, -2, 0, 26);
+        heart.lineStyle(3, 0xfef08a, 0.95);
+        heart.strokeCircle(0, 4, 28);
+        const tag = this.add.text(0, 34, '已讀不回', {
+          fontFamily: '"Microsoft JhengHei", sans-serif',
+          fontSize: '12px',
+          fontStyle: 'bold',
+          color: '#fbcfe8',
+          stroke: '#000000',
+          strokeThickness: 4,
+        }).setOrigin(0.5);
+        gfx.add([heart, tag]);
+      } else {
+        body = this.add.image(0, 0, 'vfx_missile').setDisplaySize(74, 74).setBlendMode(Phaser.BlendModes.ADD);
+        if (theme) body.setTint(theme.tint);
+        gfx.add(body);
+        if (theme) {
+          const tag = this.add.text(0, 38, theme.label, {
+            fontFamily: '"Microsoft JhengHei", sans-serif',
+            fontSize: '11px',
+            fontStyle: 'bold',
+            color: '#ffffff',
+            stroke: '#000000',
+            strokeThickness: 3,
+          }).setOrigin(0.5);
+          gfx.add(tag);
+        }
+      }
 
       this.projectiles.push({
         kind: 'missile',
@@ -1728,17 +1772,39 @@ export class BattleScene extends Phaser.Scene {
         drainSp: false,
         gfx,
         vfxSprite: body,
-        trailColor: 0xf97316,
+        trailColor: theme ? theme.trail : 0xf97316,
       });
     }
   }
 
   private spawnMagicOrb(ox: number, oy: number, drainSp: boolean): void {
     const { width, height } = this.scale;
-    const isJiangshi = this.boss?.persona.specialMechanic === 'jiangshiYoung';
-    const spell = isJiangshi
-      ? { label: '屍毒鬼火', textureKey: 'vfx_ghost_fire', tint: 0xffffff, textColor: '#2dd4bf', damage: 18 }
-      : WORKPLACE_SPELLS[Math.floor(Math.random() * WORKPLACE_SPELLS.length)];
+    const pid = this.boss?.persona.id ?? 'boss';
+    const personaSpells: Record<string, MagicSpellTheme[]> = {
+      girlfriend: [
+        { label: '💔「自己想錯在哪!!」', textureKey: 'vfx_fire_orb', tint: 0xf472b6, textColor: '#f9a8d4', damage: 16 },
+        { label: '💬「別人的男友都…」', textureKey: 'vfx_lightning_orb', tint: 0xfb7185, textColor: '#fda4af', damage: 17 },
+      ],
+      ceo: [
+        { label: '💰 今年沒年終!!', textureKey: 'vfx_fire_orb', tint: 0xfacc15, textColor: '#fef08a', damage: 16 },
+      ],
+      hr: [
+        { label: '📋 考績打丙等!!', textureKey: 'vfx_lightning_orb', tint: 0xfb7185, textColor: '#fda4af', damage: 16 },
+      ],
+      colleague: [
+        { label: '📸 截圖給主管!!', textureKey: 'vfx_lightning_orb', tint: 0xc084fc, textColor: '#d8b4fe', damage: 15 },
+      ],
+      blue_camp: [
+        { label: '✂️ 剪綵金剪刀斬!!', textureKey: 'vfx_heavy_slash', tint: 0x60a5fa, textColor: '#93c5fd', damage: 17 },
+      ],
+      green_camp: [
+        { label: '📢 直播大聲公!!', textureKey: 'vfx_lightning_orb', tint: 0x34d399, textColor: '#6ee7b7', damage: 17 },
+      ],
+    };
+    const pool = pid === 'jiangshi_young'
+      ? [{ label: '屍毒鬼火', textureKey: 'vfx_ghost_fire', tint: 0xffffff, textColor: '#2dd4bf', damage: 18 }]
+      : personaSpells[pid] ?? WORKPLACE_SPELLS;
+    const spell = pool[Math.floor(Math.random() * pool.length)];
     this.spawnFloatingText(ox, oy - 36, spell.label, spell.textColor);
 
     const gfx = this.add.container(ox, oy).setDepth(18);

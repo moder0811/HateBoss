@@ -328,6 +328,8 @@ export class BossEntity {
   ): BossPart {
     const container = this.scene.add.container(ox, oy);
     const glowRing = this.scene.add.graphics();
+    const hpBg = this.scene.add.rectangle(0, -35, 50, 5, 0x09090b, 0.9);
+    const hpFill = this.scene.add.rectangle(-25, -35, 50, 3.5, barColor, 1).setOrigin(0, 0.5);
 
     const sprite = this.scene.add.image(0, 0, textureKey);
     sprite.setDisplaySize(58, 58);
@@ -335,10 +337,30 @@ export class BossEntity {
       sprite.setBlendMode(Phaser.BlendModes.ADD);
     }
 
-    const hpBg = this.scene.add.rectangle(0, -35, 50, 5, 0x09090b, 0.9);
-    const hpFill = this.scene.add.rectangle(-25, -35, 50, 3.5, barColor, 1).setOrigin(0, 0.5);
-
-    container.add([glowRing, sprite, hpBg, hpFill]);
+    if (this.persona.id === 'girlfriend') {
+      sprite.setVisible(false);
+      const custom = this.scene.add.graphics();
+      if (id === 'leftPart') {
+        // 冷戰結界儀：粉紅名牌包＋六角護盾框
+        custom.fillStyle(0xf472b6, 0.9);
+        custom.lineStyle(2.5, 0xfef08a, 1);
+        custom.fillRoundedRect(-20, -10, 40, 28, 6);
+        custom.strokeRoundedRect(-20, -10, 40, 28, 6);
+        custom.lineStyle(3, 0xfef08a, 0.95);
+        custom.strokeCircle(0, -14, 10);
+      } else {
+        // 情緒增幅器：閃爍「已讀不回」手機塔
+        custom.fillStyle(0x18181b, 0.95);
+        custom.lineStyle(2.5, 0xf472b6, 1);
+        custom.fillRoundedRect(-14, -22, 28, 44, 5);
+        custom.strokeRoundedRect(-14, -22, 28, 44, 5);
+        custom.fillStyle(0xf43f5e, 1);
+        custom.fillCircle(10, -18, 7);
+      }
+      container.add([glowRing, sprite, custom, hpBg, hpFill]);
+    } else {
+      container.add([glowRing, sprite, hpBg, hpFill]);
+    }
     this.root.add(container);
 
     const partHp = this.persona.specialMechanic === 'jiangshiYoung' ? 260 : 420;
@@ -608,7 +630,11 @@ export class BossEntity {
       this.bodyContainer.y = -10;
       this.leftArm.rotation = 1.25;
       this.rightArm.rotation = -1.25;
+      this.auraGraphics.clear();
+      this.auraGraphics.lineStyle(4, 0xfacc15, 0.85);
+      this.auraGraphics.strokeCircle(0, -18, 42 + Math.sin(timeSec * 24) * 8);
       if (this.stateTimer <= 0) {
+        this.auraGraphics.clear();
         this.callbacks.onFireHeavyPierce(this.root.x, this.root.y - 16);
         this.aiState = 'PATROL';
         this.actionCooldown = 2.2;
