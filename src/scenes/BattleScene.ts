@@ -691,6 +691,9 @@ export class BattleScene extends Phaser.Scene {
     document.getElementById('wheelToggleBtn')?.addEventListener('click', () => this.toggleWeaponWheel());
     document.getElementById('deployBtn')?.addEventListener('click', () => {
       const val = (document.getElementById('bossInput') as HTMLInputElement | null)?.value ?? '';
+      if (window.matchMedia('(pointer: coarse)').matches) {
+        void this.tryEnterFullscreen(true);
+      }
       if (!this.sceneReady) {
         this.pendingBossName = val;
         const deployBtn = document.getElementById('deployBtn') as HTMLButtonElement | null;
@@ -726,9 +729,49 @@ export class BattleScene extends Phaser.Scene {
       this.audio.setMuted(!this.audio.muted);
       (e.currentTarget as HTMLButtonElement).style.opacity = this.audio.muted ? '0.45' : '1';
     });
+    document.getElementById('fullscreenBtn')?.addEventListener('click', () => {
+      void this.toggleFullscreen();
+    });
     document.getElementById('pauseBtn')?.addEventListener('click', () => this.started && this.togglePause(!this.paused));
 
     this.bindJoystick();
+  }
+
+  private async tryEnterFullscreen(lockLandscape = false): Promise<void> {
+    try {
+      const doc = document as Document & { webkitFullscreenElement?: Element };
+      const root = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void };
+      if (!document.fullscreenElement && !doc.webkitFullscreenElement) {
+        if (root.requestFullscreen) {
+          await root.requestFullscreen();
+        } else if (root.webkitRequestFullscreen) {
+          await root.webkitRequestFullscreen();
+        }
+      }
+      if (lockLandscape && window.matchMedia('(pointer: coarse)').matches) {
+        const orientation = screen.orientation as ScreenOrientation & { lock?: (mode: string) => Promise<void> };
+        await orientation?.lock?.('landscape');
+      }
+    } catch {
+      // iOS Safari / LINE 內建瀏覽器不支援時靜默降級，不影響遊玩
+    }
+  }
+
+  private async toggleFullscreen(): Promise<void> {
+    try {
+      const doc = document as Document & {
+        webkitFullscreenElement?: Element;
+        webkitExitFullscreen?: () => Promise<void> | void;
+      };
+      if (document.fullscreenElement || doc.webkitFullscreenElement) {
+        if (document.exitFullscreen) await document.exitFullscreen();
+        else if (doc.webkitExitFullscreen) await doc.webkitExitFullscreen();
+      } else {
+        await this.tryEnterFullscreen(window.matchMedia('(pointer: coarse)').matches);
+      }
+    } catch {
+      // 忽略不支援全螢幕之瀏覽器錯誤
+    }
   }
 
   /**
