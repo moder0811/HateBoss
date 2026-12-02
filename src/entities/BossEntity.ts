@@ -66,6 +66,7 @@ export class BossEntity {
   private readonly overheadContainer: Phaser.GameObjects.Container;
   private readonly overheadNameText: Phaser.GameObjects.Text;
   private readonly overheadHpText: Phaser.GameObjects.Text;
+  private readonly overheadHpNextFill: Phaser.GameObjects.Rectangle;
   private readonly overheadHpFill: Phaser.GameObjects.Rectangle;
   private readonly overheadPostureFill: Phaser.GameObjects.Rectangle;
   private displayName: string;
@@ -74,7 +75,7 @@ export class BossEntity {
   public maxHp: number;
   public posture = 0;
   public readonly maxPosture = 100;
-  public phase: 1 | 2 = 1;
+  public phase: 1 | 2 | 3 = 1;
   public aiState: BossAiState = 'PATROL';
 
   private baseY: number;
@@ -85,6 +86,14 @@ export class BossEntity {
   private hitFlashTimer = 0;
   private hitTilt = 0;
   private phase2Triggered = false;
+  private phase3Triggered = false;
+  private scriptIndex = 0;
+  private readonly scriptTimeline: Array<'SALVO' | 'MAGIC' | 'SPECIAL' | 'HEAVY_PIERCE'> = [
+    'SALVO',
+    'MAGIC',
+    'SPECIAL',
+    'HEAVY_PIERCE',
+  ];
   private smokeTimer = 0;
   private baseScale = 1.0;
 
@@ -195,7 +204,8 @@ export class BossEntity {
       .setOrigin(1, 0);
 
     const hpTrack = scene.add.rectangle(-98, 2, 196, 7, 0xffffff, 0.14).setOrigin(0, 0.5);
-    this.overheadHpFill = scene.add.rectangle(-98, 2, 196, 7, 0xef4444, 1).setOrigin(0, 0.5);
+    this.overheadHpNextFill = scene.add.rectangle(-98, 2, 196, 7, 0x22c55e, 1).setOrigin(0, 0.5);
+    this.overheadHpFill = scene.add.rectangle(-98, 2, 196, 7, 0xa855f7, 1).setOrigin(0, 0.5);
     const posTrack = scene.add.rectangle(-98, 12, 196, 4, 0xffffff, 0.12).setOrigin(0, 0.5);
     this.overheadPostureFill = scene.add.rectangle(-98, 12, 0, 4, 0xfacc15, 1).setOrigin(0, 0.5);
 
@@ -204,6 +214,7 @@ export class BossEntity {
       this.overheadNameText,
       this.overheadHpText,
       hpTrack,
+      this.overheadHpNextFill,
       this.overheadHpFill,
       posTrack,
       this.overheadPostureFill,
@@ -334,12 +345,26 @@ export class BossEntity {
   }
 
   private updateOverheadHud(): void {
-    const hpRatio = Math.max(0, this.hp / this.maxHp);
+    const barCount = 5;
+    const barSize = this.maxHp / barCount;
+    const clampedHp = Math.max(0, this.hp);
+    const activeBars = clampedHp <= 0 ? 0 : Math.min(barCount, Math.ceil(clampedHp / barSize));
+    const prevFloor = Math.max(0, (activeBars - 1) * barSize);
+    const currentRatio = activeBars === 0 ? 0 : Math.max(0, Math.min(1, (clampedHp - prevFloor) / barSize));
+
+    const barColors = [0xef4444, 0xf97316, 0xfacc15, 0x22c55e, 0xa855f7];
+    const currentColor = activeBars > 0 ? barColors[activeBars - 1] : 0x52525b;
+    const nextColor = activeBars > 1 ? barColors[activeBars - 2] : 0x18181b;
+
+    this.overheadHpNextFill.setFillStyle(nextColor, activeBars > 1 ? 0.9 : 0);
+    this.overheadHpNextFill.width = activeBars > 1 ? 196 : 0;
+    this.overheadHpFill.setFillStyle(currentColor, 1);
+    this.overheadHpFill.width = 196 * currentRatio;
+
     const posRatio = Math.max(0, Math.min(1, this.posture / this.maxPosture));
-    this.overheadHpFill.width = 196 * hpRatio;
     this.overheadPostureFill.width = 196 * posRatio;
     this.overheadNameText.setText(`${this.displayName} [P${this.phase}]`);
-    this.overheadHpText.setText(`${this.hp}`);
+    this.overheadHpText.setText(`x${activeBars} ${clampedHp}`);
   }
 
   public setSpeech(text: string, duration = 2.6): void {
@@ -531,56 +556,67 @@ export class BossEntity {
       this.setSpeech(q, 2.4);
     }
 
-    // 傲嬌女友專屬：冷戰反傷護盾
-    if (this.persona.specialMechanic === 'girlfriendReflect' && Math.random() < 0.32) {
-      this.aiState = 'REFLECT_SHIELD';
-      this.stateTimer = 2.8;
-      this.setSpeech('現在別跟我說話！(反傷護盾)', 2.8);
-      this.callbacks.onTelegraphBanner('💔 傲嬌女友開啟【冷戰反傷護盾】！停火 2.8 秒！');
-      return;
-    }
-
-    // 扣薪 HR 專屬：武器封印
-    if (this.persona.specialMechanic === 'hrSealSp' && rightAlive && Math.random() < 0.3) {
-      this.callbacks.onSealWeapon();
-    }
-
-    // 小報告同事專屬：瞬移分身干擾
-    if (this.persona.specialMechanic === 'colleagueDecoy' && Math.random() < 0.38) {
-      this.callbacks.onSpawnDecoy(this.root.x + (Math.random() < 0.5 ? -180 : 180), this.root.y + 10);
-    }
-
-    // 藍營戰將專屬：剪綵閃光連發（新聞稿＋飛彈齊發）
-    if (this.persona.specialMechanic === 'blueCampaign' && rightAlive && Math.random() < 0.34) {
-      this.setSpeech('政見藍圖全開！(連發壓制)', 2.2);
-      this.callbacks.onFireMagic(this.parts[1].worldX, this.parts[1].worldY, false);
-    }
-
-    // 綠營戰將專屬：街頭大聲公音波連彈
-    if (this.persona.specialMechanic === 'greenRally' && leftAlive && Math.random() < 0.34) {
-      this.setSpeech('現場大聲公全開！(音波連彈)', 2.2);
-      this.callbacks.onFireMagic(this.parts[0].worldX, this.parts[0].worldY, false);
-    }
-
-    if (playerCoverDuration > 2.8 && Math.random() < 0.7) {
+    // 玩家龜在掩體超過 2.8 秒，優先插入點名破掩體重擊
+    if (playerCoverDuration > 2.8 && Math.random() < 0.75) {
       this.aiState = 'WINDUP_HEAVY_PIERCE';
-      this.stateTimer = 1.15;
+      this.stateTimer = this.phase >= 3 ? 0.95 : 1.15;
       this.callbacks.onTelegraphBanner(`⚠️ ${this.persona.title}蓄力【破掩體重擊】！準備彈反或閃避！`);
       return;
     }
 
-    const roll = Math.random();
-    if (leftAlive && roll < 0.42) {
-      this.aiState = 'WINDUP_MISSILE';
-      this.stateTimer = 0.65;
-    } else if (rightAlive && roll < 0.82) {
-      this.aiState = 'WINDUP_MAGIC';
-      this.stateTimer = 0.6;
-    } else {
-      this.aiState = 'WINDUP_HEAVY_PIERCE';
-      this.stateTimer = 1.15;
-      this.callbacks.onTelegraphBanner(`⚠️ ${this.persona.title}蓄力【破掩體重擊】！準備彈反或閃避！`);
+    // 時間軸劇本 AI + 部位封鎖判定
+    const step = this.scriptTimeline[this.scriptIndex % this.scriptTimeline.length];
+    this.scriptIndex++;
+
+    if (step === 'SALVO') {
+      if (leftAlive) {
+        this.aiState = 'WINDUP_MISSILE';
+        this.stateTimer = this.phase >= 2 ? 0.55 : 0.65;
+      } else {
+        this.setSpeech(`${this.parts[0].name}已毀，齊射封鎖！`, 1.8);
+        this.actionCooldown = 0.9;
+      }
+      return;
     }
+
+    if (step === 'MAGIC') {
+      if (rightAlive) {
+        this.aiState = 'WINDUP_MAGIC';
+        this.stateTimer = this.phase >= 2 ? 0.5 : 0.6;
+      } else {
+        this.setSpeech(`${this.parts[1].name}已毀，施法封鎖！`, 1.8);
+        this.actionCooldown = 0.9;
+      }
+      return;
+    }
+
+    if (step === 'SPECIAL') {
+      if (this.persona.specialMechanic === 'girlfriendReflect') {
+        this.aiState = 'REFLECT_SHIELD';
+        this.stateTimer = 2.8;
+        this.setSpeech('現在別跟我說話！(反傷護盾)', 2.8);
+        this.callbacks.onTelegraphBanner('💔 傲嬌女友開啟【冷戰反傷護盾】！停火 2.8 秒！');
+        return;
+      }
+      if (this.persona.specialMechanic === 'hrSealSp' && rightAlive) {
+        this.callbacks.onSealWeapon();
+      } else if (this.persona.specialMechanic === 'colleagueDecoy') {
+        this.callbacks.onSpawnDecoy(this.root.x + (Math.random() < 0.5 ? -180 : 180), this.root.y + 10);
+      } else if (this.persona.specialMechanic === 'blueCampaign' && rightAlive) {
+        this.setSpeech('政見藍圖全開！(連發壓制)', 2.2);
+        this.callbacks.onFireMagic(this.parts[1].worldX, this.parts[1].worldY, false);
+      } else if (this.persona.specialMechanic === 'greenRally' && leftAlive) {
+        this.setSpeech('現場大聲公全開！(音波連彈)', 2.2);
+        this.callbacks.onFireMagic(this.parts[0].worldX, this.parts[0].worldY, false);
+      }
+      this.actionCooldown = 1.3;
+      return;
+    }
+
+    // HEAVY_PIERCE
+    this.aiState = 'WINDUP_HEAVY_PIERCE';
+    this.stateTimer = this.phase >= 3 ? 0.95 : 1.15;
+    this.callbacks.onTelegraphBanner(`⚠️ ${this.persona.title}蓄力【破掩體重擊】！準備彈反或閃避！`);
   }
 
   private drawCapeAndAura(timeSec: number): void {
@@ -660,6 +696,13 @@ export class BossEntity {
     if (!this.phase2Triggered && this.hp > 0 && this.hp <= this.maxHp * 0.6) {
       this.phase2Triggered = true;
       this.phase = 2;
+      this.callbacks.onPhase2Trigger();
+    }
+
+    if (!this.phase3Triggered && this.hp > 0 && this.hp <= this.maxHp * 0.2) {
+      this.phase3Triggered = true;
+      this.phase = 3;
+      this.setSpeech('最後一條血！全力暴走!!', 2.6);
       this.callbacks.onPhase2Trigger();
     }
 

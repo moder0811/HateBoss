@@ -32,6 +32,7 @@ interface IncomingProjectile {
   parryable: boolean;
   piercesCover: boolean;
   drainSp: boolean;
+  homing?: boolean;
   gfx: Phaser.GameObjects.Container;
   vfxSprite?: Phaser.GameObjects.Image;
   parryHint?: Phaser.GameObjects.Text;
@@ -39,8 +40,11 @@ interface IncomingProjectile {
 }
 
 interface RedCircleWeakpoint {
+  kind: 'red' | 'white';
   x: number;
   y: number;
+  vx: number;
+  vy: number;
   hp: number;
   maxHp: number;
   radius: number;
@@ -1459,13 +1463,29 @@ export class BattleScene extends Phaser.Scene {
     for (let i = this.redCircles.length - 1; i >= 0; i--) {
       const rc = this.redCircles[i];
       if (Phaser.Math.Distance.Between(hx, hy, rc.x, rc.y) <= rc.radius) {
+        if (rc.kind === 'white') {
+          // 誤擊白圈：立刻觸發 Boss 反擊懲罰
+          rc.gfx.destroy();
+          this.redCircles.splice(i, 1);
+          this.playerHp = Math.max(0, this.playerHp - 18);
+          this.audio.playPlayerHurt();
+          this.cameras.main.shake(170, 0.015);
+          this.spawnHitSpark(hx, hy, 0xffffff);
+          this.spawnFloatingText(rc.x, rc.y, '誤擊白圈！反擊 -18 HP!', '#f43f5e');
+          if (this.playerHp <= 0) this.finishBattle(false);
+          return;
+        }
+
         rc.hp -= w.damage;
         this.spawnHitSpark(hx, hy, 0xef4444);
         if (rc.hp <= 0) {
           rc.gfx.destroy();
           this.redCircles.splice(i, 1);
           this.spawnFloatingText(rc.x, rc.y, '弱點擊破!', '#4ade80');
-          if (this.redCircles.length === 0) {
+          const redRemaining = this.redCircles.some((c) => c.kind === 'red');
+          if (!redRemaining) {
+            for (const wCircle of this.redCircles) wCircle.gfx.destroy();
+            this.redCircles = [];
             this.boss.triggerStagger(3.6);
           }
         }
@@ -1587,7 +1607,10 @@ export class BattleScene extends Phaser.Scene {
 
   private spawnMissileSalvo(ox: number, oy: number): void {
     const { width, height } = this.scale;
-    for (let i = -1; i <= 1; i++) {
+    // Phase 2+ 升級為 5 發扇形飛彈群，Phase 1 為 3 發
+    const fanOffsets = this.boss && this.boss.phase >= 2 ? [-2, -1, 0, 1, 2] : [-1, 0, 1];
+    for (const i of fanOffsets) {
+      if (this.projectiles.length >= 16) break;
       const gfx = this.add.container(ox, oy).setDepth(18);
       const body = this.add.image(0, 0, 'vfx_missile').setDisplaySize(74, 74).setBlendMode(Phaser.BlendModes.ADD);
       gfx.add(body);
@@ -1596,7 +1619,7 @@ export class BattleScene extends Phaser.Scene {
         kind: 'missile',
         x: ox,
         y: oy,
-        vx: (width / 2 + i * 130 - ox) * 0.56,
+        vx: (width / 2 + i * 115 - ox) * 0.56,
         vy: (height * 0.78 - oy) * 0.56,
         z: 0.04,
         speedZ: 0.44,
@@ -1659,6 +1682,7 @@ export class BattleScene extends Phaser.Scene {
       parryable: true,
       piercesCover: false,
       drainSp,
+      homing: this.boss && this.boss.phase >= 2 && Math.random() < 0.45,
       gfx,
       vfxSprite,
       parryHint,
@@ -1725,32 +1749,51 @@ export class BattleScene extends Phaser.Scene {
 
     this.redCircleTimer = 5.5;
     const rcSpreadX = Math.min(165, width * 0.28);
-    for (let i = -1; i <= 1; i++) {
-      const rx = width / 2 + i * rcSpreadX;
-      const ry = height * 0.34 + (i === 0 ? -35 : 20);
+    // 紅白混合圈檢定：3 個移動紅圈 + 1 個干擾白圈（誤擊白圈觸發反擊）
+    const circlesToSpawn: Array<{ kind: 'red' | 'white'; ox: number; oy: number; vx: number; vy: number }> = [
+      { kind: 'red', ox: -rcSpreadX, oy: 20, vx: 38, vy: -18 },
+      { kind: 'red', ox: 0, oy: -38, vx: -34, vy: 20 },
+      { kind: 'red', ox: rcSpreadX, oy: 20, vx: -40, vy: -16 },
+      { kind: 'white', ox: 0, oy: 42, vx: 46, vy: 12 },
+    ];
+    for (const spec of circlesToSpawn) {
+      const rx = width / 2 + spec.ox;
+      const ry = height * 0.34 + spec.oy;
       const gfx = this.add.container(rx, ry).setDepth(22);
+      const isWhite = spec.kind === 'white';
 
-      // 戰術鎖定多層弱點準星：旋轉分段外框 + 倒數環 + 危險核心
       const outerArc = this.add.graphics();
-      outerArc.lineStyle(3.5, 0xef4444, 0.95);
+      outerArc.lineStyle(3.5, isWhite ? 0xf8fafc : 0xef4444, 0.95);
       for (let seg = 0; seg < 4; seg++) {
         const startA = seg * (Math.PI / 2) + 0.18;
         outerArc.beginPath();
         outerArc.arc(0, 0, 36, startA, startA + 1.15);
         outerArc.strokePath();
       }
-      outerArc.lineStyle(2, 0xfef08a, 0.8);
+      outerArc.lineStyle(2, isWhite ? 0x94a3b8 : 0xfef08a, 0.8);
       outerArc.lineBetween(-44, 0, -28, 0);
       outerArc.lineBetween(28, 0, 44, 0);
       outerArc.lineBetween(0, -44, 0, -28);
       outerArc.lineBetween(0, 28, 0, 44);
 
       const timerArc = this.add.graphics();
-      const core = this.add.circle(0, 0, 11, 0xfef08a, 0.92);
-      const innerPulse = this.add.circle(0, 0, 20, 0xef4444, 0.25);
+      const core = this.add.circle(0, 0, 11, isWhite ? 0xffffff : 0xfef08a, 0.92);
+      const innerPulse = this.add.circle(0, 0, 20, isWhite ? 0xe2e8f0 : 0xef4444, 0.25);
 
       gfx.add([innerPulse, outerArc, timerArc, core]);
-      this.redCircles.push({ x: rx, y: ry, hp: 90, maxHp: 90, radius: 38, gfx, outerArc, timerArc });
+      this.redCircles.push({
+        kind: spec.kind,
+        x: rx,
+        y: ry,
+        vx: spec.vx,
+        vy: spec.vy,
+        hp: 90,
+        maxHp: 90,
+        radius: 38,
+        gfx,
+        outerArc,
+        timerArc,
+      });
     }
 
     const minionSpreadX = Math.min(230, width * 0.34);
@@ -1815,6 +1858,10 @@ export class BattleScene extends Phaser.Scene {
       const dz = p.kind === 'missile' ? (0.14 + Math.pow(p.z, 1.55) * 1.15) * dt : p.speedZ * dt;
       p.z += dz;
       const depthBoost = p.kind === 'missile' ? 0.35 + Math.pow(p.z, 1.35) * 1.6 : 1.0;
+      if (p.homing && p.z < 0.75) {
+        const targetX = this.scale.width / 2 + this.dodgeOffset * 0.35;
+        p.vx += (targetX - p.x) * 1.4 * dt;
+      }
       p.x += p.vx * depthBoost * dt;
       p.y += p.vy * depthBoost * dt;
       p.gfx.setPosition(p.x, p.y);
@@ -1875,24 +1922,34 @@ export class BattleScene extends Phaser.Scene {
     if (this.redCircles.length === 0) return;
     this.redCircleTimer -= dt;
     const ratio = Math.max(0, this.redCircleTimer / 5.5);
+    const { width, height } = this.scale;
 
     for (const rc of this.redCircles) {
-      rc.outerArc.rotation += dt * 2.4;
+      rc.x += rc.vx * dt;
+      rc.y += rc.vy * dt;
+      if (rc.x < 100 || rc.x > width - 100) rc.vx *= -1;
+      if (rc.y < height * 0.16 || rc.y > height * 0.52) rc.vy *= -1;
+      rc.gfx.setPosition(rc.x, rc.y);
+
+      rc.outerArc.rotation += dt * (rc.kind === 'white' ? -2.0 : 2.4);
       rc.timerArc.clear();
-      rc.timerArc.lineStyle(3, 0xfacc15, 0.9);
+      rc.timerArc.lineStyle(3, rc.kind === 'white' ? 0x94a3b8 : 0xfacc15, 0.9);
       rc.timerArc.beginPath();
       rc.timerArc.arc(0, 0, 27, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
       rc.timerArc.strokePath();
     }
 
     if (this.redCircleTimer <= 0) {
+      const hasRedLeft = this.redCircles.some((c) => c.kind === 'red');
       for (const rc of this.redCircles) rc.gfx.destroy();
       this.redCircles = [];
-      this.playerHp = Math.max(0, this.playerHp - 28);
-      this.audio.playExplosion();
-      this.cameras.main.shake(220, 0.016);
-      this.showBanner('紅圈未及時擊破！遭受全場衝擊 -28 HP', false, 2.0);
-      if (this.playerHp <= 0) this.finishBattle(false);
+      if (hasRedLeft) {
+        this.playerHp = Math.max(0, this.playerHp - 28);
+        this.audio.playExplosion();
+        this.cameras.main.shake(220, 0.016);
+        this.showBanner('紅圈未及時擊破！遭受全場衝擊 -28 HP', false, 2.0);
+        if (this.playerHp <= 0) this.finishBattle(false);
+      }
     }
   }
 
