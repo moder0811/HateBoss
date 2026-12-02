@@ -154,6 +154,12 @@ export class BattleScene extends Phaser.Scene {
     this.load.image('boss_mecha', 'assets/boss_mecha_body.png');
     this.load.image('boss_ceo', 'assets/boss_ceo_body.png');
     this.load.image('boss_hr', 'assets/boss_hr_body.png');
+    this.load.image('boss_hr_torso', 'assets/boss_hr_torso.png');
+    this.load.image('boss_hr_arm_l', 'assets/boss_hr_arm_l.png');
+    this.load.image('boss_hr_arm_r', 'assets/boss_hr_arm_r.png');
+    this.load.image('hr_head_idle', 'assets/hr_head_idle.png');
+    this.load.image('hr_head_hit', 'assets/hr_head_hit.png');
+    this.load.image('hr_head_angry', 'assets/hr_head_angry.png');
     this.load.image('boss_colleague', 'assets/boss_colleague_body.png');
     this.load.image('boss_girlfriend', 'assets/boss_girlfriend_body.png');
     this.load.image('boss_girlfriend_torso', 'assets/boss_girlfriend_torso.png');
