@@ -103,6 +103,7 @@ export class BattleScene extends Phaser.Scene {
   private meleeSide = 0;
 
   private parryWindow = 0;
+  private shieldWindow = 0;
   private parryCooldown = 0;
   private hitStopTimer = 0;
 
@@ -425,6 +426,7 @@ export class BattleScene extends Phaser.Scene {
     this.pointerDown = false;
     this.fireCooldown = 0;
     this.parryWindow = 0;
+    this.shieldWindow = 0;
     this.parryCooldown = 0;
     this.hitStopTimer = 0;
     this.redCircleTimer = 0;
@@ -994,12 +996,25 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
+  /**
+   * 展開能量防護罩（綾乃數值曲線）：
+   * - 需至少 10 點防護罩值；展開總視窗 0.46s，前 0.22s 為黃金完美彈反窗
+   * - 彈幕快碰到自己 (z >= 0.56) 且命中完美窗 => 彈反成功（反傷 Boss ＋ 回復 +28 防護罩值）
+   * - 時機稍慢仍在防護罩餘窗 (z >= 0.36) => 抵銷成功（0 傷，消耗 16 防護罩值）
+   * - 按太慢或能量不足 => 防護失敗受傷
+   */
   private triggerParry(): void {
     if (this.parryCooldown > 0) return;
-    this.parryWindow = 0.28;
-    this.parryCooldown = 0.45;
+    if (this.playerSp < 10) {
+      this.audio.playReloadClick();
+      this.spawnFloatingText(this.scale.width / 2, this.scale.height * 0.72, '⚡ 防護罩能量不足!', '#94a3b8');
+      return;
+    }
+    this.parryWindow = 0.22;
+    this.shieldWindow = 0.46;
+    this.parryCooldown = 0.48;
     if (!this.checkParryHits()) {
-      this.spawnSpatialParrySlash(this.aimX, Math.max(this.scale.height * 0.5, this.aimY), false);
+      this.spawnShieldEffect(this.scale.width / 2, this.scale.height * 0.74, 'open');
     }
   }
 
@@ -1084,10 +1099,14 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private checkParryHits(): boolean {
-    if (this.parryWindow <= 0) return false;
+    if (this.shieldWindow <= 0 && this.parryWindow <= 0) return false;
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
-      if (!p.parryable || p.z < 0.48) continue;
+      if (!p.parryable) continue;
+
+      const isPerfect = this.parryWindow > 0 && p.z >= 0.56;
+      const isBlock = !isPerfect && this.shieldWindow > 0 && p.z >= 0.36;
+      if (!isPerfect && !isBlock) continue;
 
       const hitX = p.x;
       const hitY = p.y;
@@ -1097,37 +1116,53 @@ export class BattleScene extends Phaser.Scene {
       this.projectiles.splice(i, 1);
 
       this.parryWindow = 0;
-      this.parryCount++;
-      this.hitStopTimer = 0.075;
-      this.playerSp = Math.min(this.maxPlayerSp, this.playerSp + 25);
-      this.audio.playParryClang();
-      this.spawnComicSfx(p.x + (p.x < this.scale.width / 2 ? -95 : 95), p.y - 30, 'メメタァ!!', '#fde047', -12, 34);
-      this.cameras.main.shake(120, 0.012);
+      this.shieldWindow = 0;
 
-      this.spawnSpatialParrySlash(hitX, hitY, true);
-      this.spawnReflectedBolt(hitX, hitY, postureAdd);
+      if (isPerfect) {
+        this.parryCount++;
+        this.hitStopTimer = 0.075;
+        this.playerSp = Math.min(this.maxPlayerSp, this.playerSp + 28);
+        this.audio.playParryClang();
+        this.spawnComicSfx(p.x + (p.x < this.scale.width / 2 ? -95 : 95), p.y - 30, 'メメタァ!!', '#fde047', -12, 34);
+        this.cameras.main.shake(120, 0.012);
+        this.spawnShieldEffect(hitX, hitY, 'parry');
+        this.spawnFloatingText(hitX, hitY - 34, '⚡ 完美彈返 +28 防護罩', '#facc15');
+        this.spawnReflectedBolt(hitX, hitY, postureAdd);
+      } else {
+        this.playerSp = Math.max(0, this.playerSp - 16);
+        this.audio.playShieldBlock();
+        this.cameras.main.shake(70, 0.005);
+        this.spawnComicSfx(p.x + (p.x < this.scale.width / 2 ? -85 : 85), p.y - 25, 'カキィン!', '#38bdf8', -8, 28);
+        this.spawnFloatingText(hitX, hitY - 18, '🛡️ 防護罩抵銷 (-16)', '#38bdf8');
+        this.spawnShieldEffect(hitX, hitY, 'block');
+      }
       return true;
     }
     return false;
   }
 
-  private spawnSpatialParrySlash(x: number, y: number, success: boolean): void {
-    const slash = this.add.graphics().setDepth(35);
-    const color = success ? 0xfacc15 : 0x38bdf8;
-    slash.lineStyle(success ? 9 : 4, color, 1);
-    slash.beginPath();
-    slash.arc(x, y, success ? 66 : 44, -Math.PI * 0.85, -Math.PI * 0.15);
-    slash.strokePath();
+  private spawnShieldEffect(x: number, y: number, mode: 'open' | 'parry' | 'block'): void {
+    const g = this.add.graphics().setDepth(35).setBlendMode(Phaser.BlendModes.ADD);
+    const isParry = mode === 'parry';
+    const color = isParry ? 0xfacc15 : 0x38bdf8;
+    const radius = isParry ? 78 : mode === 'block' ? 68 : 58;
+
+    g.fillStyle(color, isParry ? 0.28 : 0.16);
+    g.fillCircle(x, y, radius);
+    g.lineStyle(isParry ? 5 : 3.5, color, 0.95);
+    g.strokeCircle(x, y, radius);
+    g.lineStyle(1.8, 0xe0f2fe, 0.75);
+    g.strokeCircle(x, y, radius * 0.72);
 
     this.tweens.add({
-      targets: slash,
-      scale: success ? 1.35 : 1.1,
+      targets: g,
+      scale: isParry ? 1.38 : 1.16,
       alpha: 0,
-      duration: 220,
-      onComplete: () => slash.destroy(),
+      duration: isParry ? 260 : 210,
+      onComplete: () => g.destroy(),
     });
 
-    if (success) {
+    if (isParry) {
       for (let i = 0; i < 14; i++) {
         const ang = Math.random() * Math.PI * 2;
         const spd = 80 + Math.random() * 140;
@@ -1141,7 +1176,6 @@ export class BattleScene extends Phaser.Scene {
           onComplete: () => spark.destroy(),
         });
       }
-      this.spawnFloatingText(x, y - 34, 'DEFLECT!! 彈反成功', '#facc15');
     }
   }
 
@@ -1268,12 +1302,13 @@ export class BattleScene extends Phaser.Scene {
       this.muzzleFlashGfx.setAlpha(this.weaponFlashTimer > 0 ? 0.95 : 0);
     }
 
-    this.playerSp = Math.min(this.maxPlayerSp, this.playerSp + 10 * dt);
+    this.playerSp = Math.min(this.maxPlayerSp, this.playerSp + 8 * dt);
     this.dodgeCooldown = Math.max(0, this.dodgeCooldown - dt);
     this.dodgeIframeTimer = Math.max(0, this.dodgeIframeTimer - dt);
     this.parryCooldown = Math.max(0, this.parryCooldown - dt);
-    if (this.parryWindow > 0) {
+    if (this.shieldWindow > 0 || this.parryWindow > 0) {
       this.parryWindow = Math.max(0, this.parryWindow - dt);
+      this.shieldWindow = Math.max(0, this.shieldWindow - dt);
       this.checkParryHits();
     }
     if (this.bannerTimer > 0) {
@@ -1457,6 +1492,33 @@ export class BattleScene extends Phaser.Scene {
         this.spawnFloatingText(hx, hy - 20, `-${res.actualDamage}${isStaggered ? ' CRIT!' : ''}`, isStaggered ? '#facc15' : '#ffffff');
       }
       if (this.boss.hp <= 0) this.finishBattle(true);
+      return;
+    }
+
+    // 未命中頭目或任何目標時，於著彈點顯示彈孔、火星與煙塵動畫
+    this.spawnMissImpact(hx, hy, w.color);
+  }
+
+  private spawnMissImpact(x: number, y: number, weaponColor: number): void {
+    const hole = this.add.circle(x, y, 4.5, 0x09090b, 0.72).setDepth(18);
+    hole.setStrokeStyle(1.5, weaponColor, 0.85);
+    this.tweens.add({ targets: hole, alpha: 0, scale: 1.4, duration: 360, onComplete: () => hole.destroy() });
+
+    const smoke = this.add.circle(x, y, 7, 0x94a3b8, 0.45).setDepth(18);
+    this.tweens.add({ targets: smoke, y: y - 16, scale: 2.2, alpha: 0, duration: 280, onComplete: () => smoke.destroy() });
+
+    for (let i = 0; i < 3; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const dist = 12 + Math.random() * 18;
+      const chip = this.add.circle(x, y, 2.2, weaponColor, 0.9).setBlendMode(Phaser.BlendModes.ADD).setDepth(19);
+      this.tweens.add({
+        targets: chip,
+        x: x + Math.cos(ang) * dist,
+        y: y + Math.sin(ang) * dist + 6,
+        alpha: 0,
+        duration: 180,
+        onComplete: () => chip.destroy(),
+      });
     }
   }
 

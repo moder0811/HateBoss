@@ -252,7 +252,7 @@ html, body {
 
 .hp-fill { background: #22c55e; }
 .cover-fill { background: #38bdf8; }
-.sp-fill { background: #a855f7; }
+.sp-fill { background: #38bdf8; }
 
 .aim-joystick {
   position: relative;
@@ -519,10 +519,10 @@ html, body {
   align-items: center;
   justify-content: center;
   gap: 2px;
-  font-size: 12px;
-  background: linear-gradient(135deg, #f59e0b, #b45309);
-  border: 2px solid #fde047;
-  box-shadow: 0 4px 16px rgba(245, 158, 11, 0.4);
+  font-size: 11.5px;
+  background: linear-gradient(135deg, #0284c7, #0ea5e9);
+  border: 2px solid #7dd3fc;
+  box-shadow: 0 4px 16px rgba(14, 165, 233, 0.45);
 }
 
 .modal-backdrop {
