@@ -7,6 +7,7 @@ export interface PersonaDef {
   maxHp: number;
   bodyTexture: string;
   minionTexture: string;
+  bgTexture: string;
   capeColor: number;
   accentColor: number;
   leftPartName: string;
@@ -24,6 +25,7 @@ export const PERSONAS: Record<PersonaId, PersonaDef> = {
     maxHp: 2400,
     bodyTexture: 'boss_mecha',
     minionTexture: 'minion_boss',
+    bgTexture: 'bg_battlefield',
     capeColor: 0x1e293b,
     accentColor: 0xdc2626,
     leftPartName: '六管飛彈艙',
@@ -39,6 +41,7 @@ export const PERSONAS: Record<PersonaId, PersonaDef> = {
     maxHp: 2600,
     bodyTexture: 'boss_ceo',
     minionTexture: 'minion_ceo',
+    bgTexture: 'bg_ceo',
     capeColor: 0x292524,
     accentColor: 0xeab308,
     leftPartName: '黃金保險箱',
@@ -54,6 +57,7 @@ export const PERSONAS: Record<PersonaId, PersonaDef> = {
     maxHp: 2300,
     bodyTexture: 'boss_hr',
     minionTexture: 'minion_hr',
+    bgTexture: 'bg_hr',
     capeColor: 0x4c0519,
     accentColor: 0xfb7185,
     leftPartName: '考勤打卡鐘',
@@ -69,6 +73,7 @@ export const PERSONAS: Record<PersonaId, PersonaDef> = {
     maxHp: 2150,
     bodyTexture: 'boss_colleague',
     minionTexture: 'minion_colleague',
+    bgTexture: 'bg_colleague',
     capeColor: 0x1f2937,
     accentColor: 0xa855f7,
     leftPartName: '偷拍截圖機',
@@ -84,6 +89,7 @@ export const PERSONAS: Record<PersonaId, PersonaDef> = {
     maxHp: 2250,
     bodyTexture: 'boss_girlfriend',
     minionTexture: 'minion_girlfriend',
+    bgTexture: 'bg_girlfriend',
     capeColor: 0x831843,
     accentColor: 0xf472b6,
     leftPartName: '冷戰結界儀',

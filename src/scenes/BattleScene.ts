@@ -146,6 +146,10 @@ export class BattleScene extends Phaser.Scene {
     this.updateFacePreview();
 
     this.load.image('bg_battlefield', 'assets/bg_battlefield.jpg');
+    this.load.image('bg_ceo', 'assets/bg_ceo.jpg');
+    this.load.image('bg_hr', 'assets/bg_hr.jpg');
+    this.load.image('bg_colleague', 'assets/bg_colleague.jpg');
+    this.load.image('bg_girlfriend', 'assets/bg_girlfriend.jpg');
     this.load.image('boss_mecha', 'assets/boss_mecha_body.png');
     this.load.image('boss_ceo', 'assets/boss_ceo_body.png');
     this.load.image('boss_hr', 'assets/boss_hr_body.png');
@@ -400,6 +404,12 @@ export class BattleScene extends Phaser.Scene {
 
     const token = ++this.battleToken;
     const { width, height } = this.scale;
+    if (this.bgImage) {
+      const bgKey = this.textures.exists(persona.bgTexture) ? persona.bgTexture : 'bg_battlefield';
+      this.bgImage.setTexture(bgKey);
+      this.bgImage.setPosition(width / 2, height / 2);
+      this.bgImage.setScale(Math.max(width / this.bgImage.width, height / this.bgImage.height));
+    }
     this.playerHp = this.maxPlayerHp;
     this.coverHp = this.maxCoverHp;
     this.coverBrokenAlerted = false;
