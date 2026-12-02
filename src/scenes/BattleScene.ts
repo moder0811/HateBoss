@@ -727,6 +727,103 @@ export class BattleScene extends Phaser.Scene {
       (e.currentTarget as HTMLButtonElement).style.opacity = this.audio.muted ? '0.45' : '1';
     });
     document.getElementById('pauseBtn')?.addEventListener('click', () => this.started && this.togglePause(!this.paused));
+
+    this.bindJoystick();
+  }
+
+  /**
+   * 綁定現代簡約圓形虛擬瞄準搖桿（1:1 即時位移追蹤：手指停，準心 0 毫秒立刻煞停，絕不漂移！）
+   */
+  private bindJoystick(): void {
+    const zone = document.getElementById('aimJoystick');
+    const knob = document.getElementById('aimKnob');
+    if (!zone || !knob) return;
+
+    const maxR = 36;
+    const sensitivity = 4.2;
+    let active = false;
+    let prevX: number | null = null;
+    let prevY: number | null = null;
+
+    const moveStick = (clientX: number, clientY: number) => {
+      const rect = zone.getBoundingClientRect();
+      const cx = rect.left + rect.width * 0.5;
+      const cy = rect.top + rect.height * 0.5;
+      let kx = clientX - cx;
+      let ky = clientY - cy;
+      const dist = Math.hypot(kx, ky);
+      if (dist > maxR) {
+        kx = (kx / dist) * maxR;
+        ky = (ky / dist) * maxR;
+      }
+      knob.style.transform = `translate(${kx}px, ${ky}px)`;
+
+      if (prevX !== null && prevY !== null) {
+        const dx = (clientX - prevX) * sensitivity;
+        const dy = (clientY - prevY) * sensitivity;
+        const { width, height } = this.scale;
+        this.aimX = Math.max(20, Math.min(width - 20, this.aimX + dx));
+        this.aimY = Math.max(24, Math.min(height - 40, this.aimY + dy));
+      }
+      prevX = clientX;
+      prevY = clientY;
+    };
+
+    const startStick = (clientX: number, clientY: number) => {
+      if (!this.started || this.paused || this.wheelOpen) return;
+      active = true;
+      zone.classList.add('active');
+      prevX = clientX;
+      prevY = clientY;
+      moveStick(clientX, clientY);
+      this.pointerDown = true;
+      if (!this.currentWeapon.auto) {
+        this.tryFire();
+      }
+    };
+
+    const endStick = () => {
+      if (!active) return;
+      active = false;
+      prevX = null;
+      prevY = null;
+      this.pointerDown = false;
+      zone.classList.remove('active');
+      knob.style.transform = 'translate(0, 0)';
+    };
+
+    zone.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      const t = e.touches[0];
+      if (t) startStick(t.clientX, t.clientY);
+    }, { passive: false });
+
+    zone.addEventListener('touchmove', (e) => {
+      if (!active) return;
+      e.preventDefault();
+      const t = e.touches[0];
+      if (t) moveStick(t.clientX, t.clientY);
+    }, { passive: false });
+
+    zone.addEventListener('touchend', (e) => {
+      e.preventDefault();
+      endStick();
+    }, { passive: false });
+
+    zone.addEventListener('touchcancel', () => endStick());
+
+    zone.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      startStick(e.clientX, e.clientY);
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (active) moveStick(e.clientX, e.clientY);
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (active) endStick();
+    });
   }
 
   public selectWeapon(slot: number): void {
