@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { SoundEngine } from '../audio/SoundEngine';
 import { PERSONAS, PersonaId } from '../data/personas';
-import { getWeaponSvgHtml, WEAPONS, WeaponDef } from '../data/weapons';
+import { DISPOSABLE_ORDNANCE, getWeaponSvgHtml, WEAPONS, WeaponDef } from '../data/weapons';
 import { BossEntity } from '../entities/BossEntity';
 
 interface MagicSpellTheme {
@@ -125,7 +125,8 @@ export class BattleScene extends Phaser.Scene {
   private parryCount = 0;
   private battleElapsedSec = 0;
   private bannerTimer = 0;
-  private coverBreakTimer = 0;
+  private coverBrokenAlerted = false;
+  private ordnanceCharges = DISPOSABLE_ORDNANCE.initialCharges;
   private battleToken = 0;
   private activeFaceKey: string | null = null;
   private domBound = false;
@@ -395,7 +396,10 @@ export class BattleScene extends Phaser.Scene {
     const { width, height } = this.scale;
     this.playerHp = this.maxPlayerHp;
     this.coverHp = this.maxCoverHp;
-    this.coverBreakTimer = 0;
+    this.coverBrokenAlerted = false;
+    this.ordnanceCharges = DISPOSABLE_ORDNANCE.initialCharges;
+    this.coverOverlay.setVisible(true);
+    this.syncOrdnanceButton();
     this.playerSp = this.maxPlayerSp;
     this.inCover = true;
     this.coverHoldTime = 0;
@@ -624,8 +628,7 @@ export class BattleScene extends Phaser.Scene {
       kb.on('keydown-Q', () => this.toggleWeaponWheel());
       kb.on('keydown-SPACE', () => this.started && !this.paused && !this.wheelOpen && this.triggerParry());
       kb.on('keydown-F', () => this.started && !this.paused && !this.wheelOpen && this.triggerParry());
-      kb.on('keydown-A', () => this.started && !this.paused && !this.wheelOpen && this.triggerDodge(-1));
-      kb.on('keydown-D', () => this.started && !this.paused && !this.wheelOpen && this.triggerDodge(1));
+      kb.on('keydown-G', () => this.started && !this.paused && !this.wheelOpen && this.fireDisposableOrdnance());
       kb.on('keydown-ONE', () => this.selectWeapon(1));
       kb.on('keydown-TWO', () => this.selectWeapon(2));
       kb.on('keydown-THREE', () => this.selectWeapon(3));
@@ -725,8 +728,7 @@ export class BattleScene extends Phaser.Scene {
       document.getElementById('titleModal')?.classList.remove('hidden');
     });
     document.getElementById('parryBtn')?.addEventListener('click', () => this.started && !this.paused && this.triggerParry());
-    document.getElementById('dodgeLeftBtn')?.addEventListener('click', () => this.started && !this.paused && this.triggerDodge(-1));
-    document.getElementById('dodgeRightBtn')?.addEventListener('click', () => this.started && !this.paused && this.triggerDodge(1));
+    document.getElementById('ordnanceBtn')?.addEventListener('click', () => this.started && !this.paused && this.fireDisposableOrdnance());
     document.getElementById('muteBtn')?.addEventListener('click', (e) => {
       this.audio.setMuted(!this.audio.muted);
       (e.currentTarget as HTMLButtonElement).style.opacity = this.audio.muted ? '0.45' : '1';
@@ -921,19 +923,19 @@ export class BattleScene extends Phaser.Scene {
       return;
     }
 
-    // RPG 備援多層次漸層管身（當生成配額用盡時）
+    // X-99 未來電漿脈衝槍（雙軌電漿發射器＋發光核心）
     const g = this.add.graphics();
-    g.fillStyle(0x365314, 1);
-    g.lineStyle(2.5, 0x1a2e05, 1);
-    g.fillRoundedRect(-24, -148, 48, 170, 8);
-    g.strokeRoundedRect(-24, -148, 48, 170, 8);
-    g.fillStyle(0x4d7c0f, 1);
-    g.fillRect(-16, -144, 12, 160);
-    g.fillStyle(0xfacc15, 1);
-    g.fillRect(-24, -112, 48, 10);
-    g.fillStyle(0xef4444, 1);
-    g.fillCircle(0, -150, 17);
-    this.muzzleFlashGfx = this.add.circle(0, -168, 28, 0xf97316, 0);
+    g.fillStyle(0x0f172a, 1);
+    g.lineStyle(2.5, 0x38bdf8, 1);
+    g.fillRoundedRect(-26, -152, 52, 174, 10);
+    g.strokeRoundedRect(-26, -152, 52, 174, 10);
+    g.fillStyle(0x1e293b, 1);
+    g.fillRect(-16, -146, 32, 160);
+    g.fillStyle(0x06b6d4, 0.92);
+    g.fillRect(-8, -142, 16, 118);
+    g.fillStyle(0xe0f2fe, 1);
+    g.fillCircle(0, -148, 13);
+    this.muzzleFlashGfx = this.add.circle(0, -168, 28, 0x22d3ee, 0);
     this.weaponGfx.add([g, this.muzzleFlashGfx]);
   }
 
@@ -972,25 +974,92 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  private triggerDodge(dir: -1 | 1): void {
-    if (this.dodgeCooldown > 0) return;
-    this.dodgeCooldown = 0.65;
-    this.dodgeIframeTimer = 0.42;
-    this.tweens.add({
-      targets: this,
-      dodgeOffset: dir * 130,
-      duration: 130,
-      yoyo: true,
-      ease: 'Quad.Out',
-    });
-  }
-
   private triggerParry(): void {
     if (this.parryCooldown > 0) return;
     this.parryWindow = 0.28;
     this.parryCooldown = 0.45;
     if (!this.checkParryHits()) {
       this.spawnSpatialParrySlash(this.aimX, Math.max(this.scale.height * 0.5, this.aimY), false);
+    }
+  }
+
+  private syncOrdnanceButton(): void {
+    const btn = document.getElementById('ordnanceBtn');
+    const badge = document.getElementById('ordnanceCountBadge');
+    if (badge) badge.textContent = `x${this.ordnanceCharges}`;
+    if (btn) {
+      btn.classList.toggle('hidden', this.ordnanceCharges <= 0);
+    }
+  }
+
+  /**
+   * 一次性戰術重武（破甲 RPG）：單場有限次數，一鍵轟炸準心周邊範圍，用完按鈕即消失
+   */
+  private fireDisposableOrdnance(): void {
+    if (!this.started || this.paused || this.wheelOpen || this.ordnanceCharges <= 0) return;
+    this.ordnanceCharges--;
+    this.syncOrdnanceButton();
+
+    const worldPt = this.cameras.main.getWorldPoint(this.aimX, this.aimY);
+    const tx = worldPt.x;
+    const ty = worldPt.y;
+    const { width, height } = this.scale;
+
+    this.audio.playGunshot('rpg');
+    this.audio.playExplosion();
+    this.cameras.main.shake(260, 0.018);
+    this.cameras.main.flash(140, 249, 115, 22);
+
+    // 火箭尾焰軌跡與爆風環
+    const trail = this.add.graphics().setDepth(32).setBlendMode(Phaser.BlendModes.ADD);
+    trail.lineStyle(10, 0xf97316, 0.75);
+    trail.lineBetween(width * 0.72, height - 40, tx, ty);
+    this.tweens.add({ targets: trail, alpha: 0, duration: 180, onComplete: () => trail.destroy() });
+
+    const blast = this.add.circle(tx, ty, 24, 0xfacc15, 0.85).setBlendMode(Phaser.BlendModes.ADD).setDepth(33);
+    this.tweens.add({ targets: blast, scale: 6.5, alpha: 0, duration: 280, onComplete: () => blast.destroy() });
+    this.spawnComicSfx(tx + (tx < width / 2 ? -95 : 95), ty - 35, 'ドガァァン!!', '#facc15', -11, 40);
+
+    const dmg = DISPOSABLE_ORDNANCE.damage;
+    const radius = DISPOSABLE_ORDNANCE.splashRadius;
+
+    for (let i = this.redCircles.length - 1; i >= 0; i--) {
+      const rc = this.redCircles[i];
+      if (Phaser.Math.Distance.Between(tx, ty, rc.x, rc.y) <= radius) {
+        rc.hp -= dmg;
+        if (rc.hp <= 0) {
+          rc.gfx.destroy();
+          this.redCircles.splice(i, 1);
+          this.spawnFloatingText(rc.x, rc.y, 'RPG 爆破弱點!', '#4ade80');
+          if (this.redCircles.length === 0) this.boss.triggerStagger(3.6);
+        }
+      }
+    }
+
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      if (Phaser.Math.Distance.Between(tx, ty, p.x, p.y) <= radius) {
+        p.gfx.destroy();
+        this.projectiles.splice(i, 1);
+      }
+    }
+
+    for (const part of this.boss.parts) {
+      if (!part.destroyed && Phaser.Math.Distance.Between(tx, ty, part.worldX, part.worldY) <= radius) {
+        const destroyedNow = this.boss.damagePart(part, Math.round(dmg * 1.4));
+        if (destroyedNow) {
+          this.showBanner(`💥 ${part.name} 破壞！架勢大幅削減！`, true, 1.8);
+        }
+      }
+    }
+
+    if (Phaser.Math.Distance.Between(tx, ty, this.boss.root.x, this.boss.root.y) <= radius + 40) {
+      const res = this.boss.applyDamage(dmg, tx, 42);
+      if (res.actualDamage > 0) {
+        this.totalDamage += res.actualDamage;
+        this.spawnFloatingText(tx, ty - 28, `-${res.actualDamage} RPG!!`, '#facc15');
+      }
+      if (this.boss.hp <= 0) this.finishBattle(true);
     }
   }
 
@@ -1094,17 +1163,8 @@ export class BattleScene extends Phaser.Scene {
       if (this.sealTimer <= 0) this.sealedWeaponId = null;
     }
 
-    // 修復掩體死鎖：放開滑鼠即自動換彈，掩體歸零後經過 2 秒冷卻即可重建
+    // 掩體擁有真實耐用度：歸零即崩壞（不再 2 秒自動秒修），僅在放開射擊時允許換彈
     if (!this.pointerDown) {
-      if (this.coverHp <= 0) {
-        this.coverBreakTimer += dt;
-        if (this.coverBreakTimer >= 2.0) {
-          this.coverHp = 35;
-          this.coverBreakTimer = 0;
-        }
-      } else {
-        this.coverHp = Math.min(this.maxCoverHp, this.coverHp + 7 * dt);
-      }
       const maxMag = this.currentWeapon.magSize;
       if ((this.magAmmo[this.currentWeapon.id] ?? maxMag) < maxMag && !this.isReloading) {
         this.isReloading = true;
@@ -1114,6 +1174,27 @@ export class BattleScene extends Phaser.Scene {
     } else if ((this.magAmmo[this.currentWeapon.id] ?? 0) > 0) {
       // 彈匣還有子彈時探頭開火可中斷戰術換彈；打光空倉時則會完成換彈並自動恢復連射
       this.isReloading = false;
+    }
+
+    if (this.coverHp <= 0) {
+      this.coverOverlay.setVisible(false);
+      if (!this.coverBrokenAlerted) {
+        this.coverBrokenAlerted = true;
+        this.audio.playExplosion();
+        this.cameras.main.shake(200, 0.015);
+        this.spawnComicSfx(width / 2, height - 115, 'ガシャン!!', '#ef4444', -7, 36);
+        this.showBanner('💥 掩體徹底崩壞！無法再蹲下防禦！', false, 2.4);
+      }
+    } else {
+      this.coverOverlay.setVisible(true);
+      const ratio = this.coverHp / this.maxCoverHp;
+      if (ratio < 0.3) {
+        this.coverOverlay.setStrokeStyle(3, 0xef4444, 0.5 + Math.abs(Math.sin(timeSec * 10)) * 0.5);
+      } else if (ratio < 0.6) {
+        this.coverOverlay.setStrokeStyle(3, 0xfacc15, 0.8);
+      } else {
+        this.coverOverlay.setStrokeStyle(3, 0x38bdf8, 0.65);
+      }
     }
 
     this.inCover = !this.pointerDown && this.coverHp > 0;
@@ -1234,9 +1315,20 @@ export class BattleScene extends Phaser.Scene {
     this.weaponRecoil = w.recoil;
     this.weaponFlashTimer = 0.06;
     this.audio.playGunshot(w.id);
-    this.cameras.main.shake(55, w.id === 'rpg' ? 0.012 : 0.003);
+    this.cameras.main.shake(55, w.id === 'plasma' ? 0.005 : 0.003);
 
     const worldPt = this.cameras.main.getWorldPoint(this.aimX, this.aimY);
+    if (w.id === 'plasma') {
+      const { width, height } = this.scale;
+      const mx = width * 0.72 + (this.aimX - width * 0.5) * 0.05;
+      const my = height - 95;
+      const beam = this.add.graphics().setDepth(31).setBlendMode(Phaser.BlendModes.ADD);
+      beam.lineStyle(8, 0x06b6d4, 0.55);
+      beam.lineBetween(mx, my, worldPt.x, worldPt.y);
+      beam.lineStyle(3, 0xe0f2fe, 0.98);
+      beam.lineBetween(mx, my, worldPt.x, worldPt.y);
+      this.tweens.add({ targets: beam, alpha: 0, duration: 110, onComplete: () => beam.destroy() });
+    }
     for (let i = 0; i < w.pellets; i++) {
       const hx = worldPt.x + (Math.random() - 0.5) * w.spreadPx * 2;
       const hy = worldPt.y + (Math.random() - 0.5) * w.spreadPx * 2;
@@ -1335,7 +1427,7 @@ export class BattleScene extends Phaser.Scene {
     ) {
       const isStaggered = this.boss.aiState === 'STAGGERED';
       const baseDmg = isStaggered ? Math.round(w.damage * w.staggerMult) : w.damage;
-      const res = this.boss.applyDamage(baseDmg, hx, w.id === 'rpg' ? 28 : 4);
+      const res = this.boss.applyDamage(baseDmg, hx, w.id === 'plasma' ? 12 : 4);
       this.totalDamage += res.actualDamage;
       this.playerSp = Math.min(this.maxPlayerSp, this.playerSp + w.spGainOnHit);
       this.spawnHitSpark(hx, hy, isStaggered ? 0xfacc15 : 0xffffff);
@@ -1698,14 +1790,15 @@ export class BattleScene extends Phaser.Scene {
       this.crosshairGfx.lineBetween(x + r - 4, y, x + r + 6, y);
       this.crosshairGfx.lineBetween(x, y - r - 6, x, y - r + 4);
       this.crosshairGfx.lineBetween(x, y + r - 4, x, y + r + 6);
-    } else if (wid === 'rpg') {
-      this.crosshairGfx.lineStyle(2.2, reticleColor, 0.95);
-      this.crosshairGfx.lineBetween(x - 24, y - 14, x - 24, y + 14);
-      this.crosshairGfx.lineBetween(x + 24, y - 14, x + 24, y + 14);
-      this.crosshairGfx.lineBetween(x - 16, y, x + 16, y);
-      this.crosshairGfx.lineBetween(x, y - 16, x, y + 22);
-      this.crosshairGfx.lineBetween(x - 8, y + 10, x + 8, y + 10);
-      this.crosshairGfx.lineBetween(x - 5, y + 18, x + 5, y + 18);
+    } else if (wid === 'plasma') {
+      const r = 18 + this.weaponRecoil * 0.35;
+      this.crosshairGfx.lineStyle(2.4, 0x22d3ee, 0.95);
+      this.crosshairGfx.lineBetween(x, y - r, x + r, y);
+      this.crosshairGfx.lineBetween(x + r, y, x, y + r);
+      this.crosshairGfx.lineBetween(x, y + r, x - r, y);
+      this.crosshairGfx.lineBetween(x - r, y, x, y - r);
+      this.crosshairGfx.fillStyle(0xe0f2fe, 0.95);
+      this.crosshairGfx.fillCircle(x, y, 2.5);
     } else {
       this.crosshairGfx.lineStyle(2.2, 0xffffff, 0.92);
       this.crosshairGfx.lineBetween(x - spread - 10, y, x - spread, y);
@@ -1807,12 +1900,15 @@ export class BattleScene extends Phaser.Scene {
 
     const coverBadge = document.getElementById('coverStateBadge');
     if (coverBadge) {
-      coverBadge.className = `cover-badge ${this.inCover ? 'in-cover' : 'exposed'}`;
+      const coverBroken = this.coverHp <= 0;
+      coverBadge.className = `cover-badge ${coverBroken ? 'broken' : this.inCover ? 'in-cover' : 'exposed'}`;
       coverBadge.textContent = this.isReloading
         ? `🔄 換彈中 (${this.reloadTimer.toFixed(1)}s)`
-        : this.inCover
-          ? '🛡️ 掩體內'
-          : '🔥 探頭射擊中';
+        : coverBroken
+          ? '💔 掩體崩壞'
+          : this.inCover
+            ? '🛡️ 掩體內'
+            : '🔥 探頭射擊中';
     }
 
     const ammo = this.magAmmo[this.currentWeapon.id] ?? 0;

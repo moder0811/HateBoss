@@ -47,20 +47,16 @@
     <!-- 中央提示（破防 / 破掩體警告） -->
     <div id="tacticalBanner" class="tactical-banner hidden"></div>
 
-    <!-- 底部玩家戰術 HUD（左手閃避＋狀態｜中路武器｜右手彈反＋瞄準搖桿） -->
+    <!-- 底部玩家戰術 HUD（左下狀態｜中路彈藥｜右手切槍＋彈反＋一次性重武＋瞄準搖桿） -->
     <div id="bottomHud" class="bottom-hud hidden">
       <div class="hud-left-cluster">
-        <div class="dodge-pair">
-          <button id="dodgeLeftBtn" class="tac-btn dodge-btn" title="向左閃避 (A)">◀ 閃避</button>
-          <button id="dodgeRightBtn" class="tac-btn dodge-btn" title="向右閃避 (D)">閃避 ▶</button>
-        </div>
         <div class="player-bars">
           <div class="bar-item">
             <div class="bar-meta"><span>HP</span><span id="playerHpText" class="mono">150</span></div>
             <div class="bar-track"><div id="playerHpFill" class="bar-fill hp-fill"></div></div>
           </div>
           <div class="bar-item">
-            <div class="bar-meta"><span>COVER</span><span id="coverHpText" class="mono">150</span></div>
+            <div class="bar-meta"><span>COVER 掩體</span><span id="coverHpText" class="mono">150</span></div>
             <div class="bar-track"><div id="coverHpFill" class="bar-fill cover-fill"></div></div>
           </div>
           <div class="bar-item">
@@ -79,15 +75,21 @@
 
       <div class="hud-right-cluster">
         <div class="right-arc-actions">
-          <button id="wheelToggleBtn" class="wheel-pill-btn" title="開啟武器輪盤 (Q)">
+          <button id="wheelToggleBtn" class="wheel-pill-btn" title="開啟常態武器輪盤 (Q)">
             <span id="currentWeaponIcon" class="weapon-icon-slot"></span>
             <span id="currentWeaponLabel">戰術手槍</span>
             <small>[Q]</small>
           </button>
-          <button id="parryBtn" class="tac-btn parry-cta" title="空間彈反 (Space / 右鍵)">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14.5 17.5L3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2"/></svg>
-            <span>彈反</span>
-          </button>
+          <div class="right-cta-row">
+            <button id="ordnanceBtn" class="tac-btn ordnance-cta" title="一次性破甲 RPG (G) — 用完即消失">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10h14l4 2-4 2H3zM8 14v4M13 14v3"/></svg>
+              <span>RPG <em id="ordnanceCountBadge">x2</em></span>
+            </button>
+            <button id="parryBtn" class="tac-btn parry-cta" title="空間彈反 (Space / 右鍵)">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14.5 17.5L3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2"/></svg>
+              <span>彈反</span>
+            </button>
+          </div>
         </div>
         <div id="aimJoystick" class="aim-joystick" title="拖拉瞄準並開火，放開蹲回掩體">
           <div class="joystick-ring"></div>

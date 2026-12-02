@@ -1,5 +1,5 @@
 export interface WeaponDef {
-  id: 'melee' | 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'rpg';
+  id: 'melee' | 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'plasma';
   slot: number;
   category: string;
   name: string;
@@ -32,7 +32,17 @@ export const WEAPON_SVGS: Record<WeaponDef['id'], string> = {
     '<path d="M2 10h19v2.5H13l-2 4.5H7l2-4.5H2zM6 12.5h5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/>',
   rifle:
     '<path d="M2 10h16l3 1v2h-3l-2 1v5h-3v-5H8l-2 4H3l2-5H2z" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/>',
-  rpg: '<path d="M3 10h14l4 2-4 2H3zM8 14v4M13 14v3" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/>',
+  plasma:
+    '<path d="M2 10h14l4 2-4 2H9l-1.5 5H5l1.5-5H2zM18 8l3-2M18 16l3 2" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+};
+
+export const DISPOSABLE_ORDNANCE = {
+  id: 'rpg' as const,
+  name: '戰術破甲 RPG',
+  initialCharges: 2,
+  damage: 320,
+  splashRadius: 190,
+  svgPath: '<path d="M3 10h14l4 2-4 2H3zM8 14v4M13 14v3" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/>',
 };
 
 export function getWeaponSvgHtml(id: WeaponDef['id'], size = 18): string {
@@ -159,26 +169,26 @@ export const WEAPONS: WeaponDef[] = [
     desc: '全自動穩定輸出，中遠距離壓制 Boss 本體主力槍械。',
   },
   {
-    id: 'rpg',
+    id: 'plasma',
     slot: 6,
-    category: '重型火箭',
-    name: 'AT4 破防火箭筒',
-    shortName: '火箭筒',
-    svgPath: WEAPON_SVGS.rpg,
-    damage: 280,
-    fireRateMs: 880,
+    category: '未來能量',
+    name: 'X-99 未來電漿脈衝槍',
+    shortName: '電漿槍',
+    svgPath: WEAPON_SVGS.plasma,
+    damage: 56,
+    fireRateMs: 165,
     auto: true,
-    magSize: 1,
-    reloadSec: 1.5,
-    spCost: 35,
-    spGainOnHit: 0,
+    magSize: 20,
+    reloadSec: 1.3,
+    spCost: 0,
+    spGainOnHit: 5,
     pellets: 1,
-    spreadPx: 0,
-    armorMult: 1.85,
-    staggerMult: 2.3,
-    recoil: 32,
-    color: 0xfacc15,
-    hexColor: '#facc15',
-    desc: '耗 35 SP！Boss 架勢破防時轟出 2.3x 處決核爆傷害！',
+    spreadPx: 2,
+    armorMult: 1.65,
+    staggerMult: 1.75,
+    recoil: 10,
+    color: 0x06b6d4,
+    hexColor: '#06b6d4',
+    desc: '未來高能電漿光束！專破 Boss 護甲與快速削弱架勢條。',
   },
 ];

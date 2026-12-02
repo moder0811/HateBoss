@@ -102,6 +102,9 @@ export class SoundEngine {
     } else if (weaponId === 'rpg') {
       this.playNoise(0.35, 600, 80, 0.6);
       this.playTone('triangle', 140, 45, 0.28, 0.5);
+    } else if (weaponId === 'plasma') {
+      this.playTone('sine', 1320, 240, 0.14, 0.36);
+      this.playTone('triangle', 680, 140, 0.12, 0.28, 0.01);
     } else if (weaponId === 'smg') {
       this.playNoise(0.07, 2200, 500, 0.25);
       this.playTone('square', 320, 90, 0.06, 0.2);
