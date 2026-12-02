@@ -2,6 +2,17 @@ import Phaser from 'phaser';
 import { SoundEngine } from '../audio/SoundEngine';
 import { PERSONAS, PersonaId } from '../data/personas';
 import { DISPOSABLE_ORDNANCE, getWeaponSvgHtml, WEAPONS, WeaponDef } from '../data/weapons';
+import {
+  getDamageMult,
+  getMaxCoverHp,
+  getSpRegenRate,
+  getUpgradeCost,
+  loadSave,
+  persistSave,
+  recordBattleRewards,
+  SaveData,
+  WEAPON_UNLOCK_COSTS,
+} from '../data/saveStore';
 import { BossEntity } from '../entities/BossEntity';
 
 interface MagicSpellTheme {
@@ -84,7 +95,10 @@ export class BattleScene extends Phaser.Scene {
   private playerHp = 150;
   private readonly maxPlayerHp = 150;
   private coverHp = 150;
-  private readonly maxCoverHp = 150;
+  private maxCoverHp = 150;
+  private saveData: SaveData = loadSave();
+  private storyBonusSp = 0;
+  private storyBonusRpg = 0;
   private playerSp = 100;
   private readonly maxPlayerSp = 100;
   private inCover = true;
@@ -98,6 +112,9 @@ export class BattleScene extends Phaser.Scene {
   private magAmmo: Record<string, number> = {};
   private reloadTimer = 0;
   private isReloading = false;
+  private mudraOpen = false;
+  private mudraStep = 0;
+  private readonly mudraSeq = ['臨', '兵', '鬥'];
   private sealedWeaponId: string | null = null;
   private sealTimer = 0;
   private fireCooldown = 0;
@@ -208,6 +225,20 @@ export class BattleScene extends Phaser.Scene {
     this.load.image('fp_shotgun', 'assets/generated/fp_shotgun.png');
     this.load.image('part_missile_pod', 'assets/generated/part_missile_pod.png');
     this.load.image('part_arcane_core', 'assets/generated/part_arcane_core.png');
+
+    // 天師鬥殭屍：荒廢義莊與年輕殭屍專屬素材
+    this.load.image('bg_yizhuang', 'assets/bg_yizhuang.jpg');
+    this.load.image('boss_jiangshi_young_torso', 'assets/boss_jiangshi_young_torso.png');
+    this.load.image('boss_jiangshi_young_arm_l', 'assets/boss_jiangshi_young_arm_l.png');
+    this.load.image('boss_jiangshi_young_arm_r', 'assets/boss_jiangshi_young_arm_r.png');
+    this.load.image('jiangshi_head_idle', 'assets/jiangshi_head_idle.png');
+    this.load.image('jiangshi_head_hit', 'assets/jiangshi_head_hit.png');
+    this.load.image('jiangshi_head_angry', 'assets/jiangshi_head_angry.png');
+    this.load.image('minion_jiangshi', 'assets/minion_jiangshi.png');
+    this.load.image('part_jiangshi_talisman', 'assets/generated/part_jiangshi_talisman.png');
+    this.load.image('part_jiangshi_armor', 'assets/generated/part_jiangshi_armor.png');
+    this.load.image('vfx_ghost_fire', 'assets/generated/vfx_ghost_fire.png');
+    this.load.image('fp_peach_sword', 'assets/generated/fp_peach_sword.png');
   }
 
   public create(): void {
@@ -475,12 +506,15 @@ export class BattleScene extends Phaser.Scene {
       this.bgImage.setScale(Math.max(width / this.bgImage.width, height / this.bgImage.height));
     }
     this.playerHp = this.maxPlayerHp;
+    this.maxCoverHp = getMaxCoverHp(this.saveData);
     this.coverHp = this.maxCoverHp;
     this.coverBrokenAlerted = false;
-    this.ordnanceCharges = DISPOSABLE_ORDNANCE.initialCharges;
+    this.ordnanceCharges = DISPOSABLE_ORDNANCE.initialCharges + this.storyBonusRpg;
     this.coverOverlay.setVisible(true);
     this.syncOrdnanceButton();
-    this.playerSp = this.maxPlayerSp;
+    this.playerSp = Math.min(this.maxPlayerSp, this.maxPlayerSp + this.storyBonusSp);
+    this.storyBonusSp = 0;
+    this.storyBonusRpg = 0;
     this.inCover = true;
     this.coverHoldTime = 0;
     this.dodgeOffset = 0;
@@ -503,13 +537,17 @@ export class BattleScene extends Phaser.Scene {
     this.battleElapsedSec = 0;
     this.paused = false;
     this.wheelOpen = false;
+    this.mudraOpen = false;
+    this.mudraStep = 0;
+    document.getElementById('mudraModal')?.classList.add('hidden');
+    document.getElementById('mudraBtn')?.classList.toggle('hidden', persona.id !== 'jiangshi_young');
     this.started = true;
     document.getElementById('tacticalBanner')?.classList.add('hidden');
 
     for (const w of WEAPONS) {
       this.magAmmo[w.id] = w.magSize;
     }
-    this.selectWeapon(2);
+    this.selectWeapon(3);
 
     const spawnBoss = (faceKey: string | null) => {
       if (token !== this.battleToken || !this.started) return;
@@ -718,6 +756,8 @@ export class BattleScene extends Phaser.Scene {
       kb.on('keydown-SPACE', () => this.started && !this.paused && !this.wheelOpen && this.triggerParry());
       kb.on('keydown-F', () => this.started && !this.paused && !this.wheelOpen && this.triggerParry());
       kb.on('keydown-G', () => this.started && !this.paused && !this.wheelOpen && this.fireDisposableOrdnance());
+      kb.on('keydown-R', () => this.started && !this.paused && !this.wheelOpen && this.triggerManualReload());
+      kb.on('keydown-E', () => this.started && !this.paused && !this.wheelOpen && this.openMudraQte());
       kb.on('keydown-ONE', () => this.selectWeapon(1));
       kb.on('keydown-TWO', () => this.selectWeapon(2));
       kb.on('keydown-THREE', () => this.selectWeapon(3));
@@ -797,11 +837,41 @@ export class BattleScene extends Phaser.Scene {
         }
         return;
       }
-      this.startBattle(val);
+      this.startBattleWithStoryCheck(val);
+    });
+    this.syncTitleSaveUi();
+    document.getElementById('openShopBtn')?.addEventListener('click', () => {
+      this.renderShopModal();
+      document.getElementById('shopModal')?.classList.remove('hidden');
+    });
+    document.getElementById('closeShopBtn')?.addEventListener('click', () => {
+      document.getElementById('shopModal')?.classList.add('hidden');
+      this.syncTitleSaveUi();
+    });
+    document.getElementById('unlockAllDemoBtn')?.addEventListener('click', () => {
+      this.saveData.unlockedWeapons = WEAPONS.map((w) => w.id);
+      persistSave(this.saveData);
+      this.renderShopModal();
+      this.syncTitleSaveUi();
     });
     document.getElementById('retryBtn')?.addEventListener('click', () => {
       const val = (document.getElementById('bossInput') as HTMLInputElement | null)?.value ?? '';
-      this.startBattle(val);
+      this.startBattleWithStoryCheck(val);
+    });
+    this.syncTitleSaveUi();
+    document.getElementById('openShopBtn')?.addEventListener('click', () => {
+      this.renderShopModal();
+      document.getElementById('shopModal')?.classList.remove('hidden');
+    });
+    document.getElementById('closeShopBtn')?.addEventListener('click', () => {
+      document.getElementById('shopModal')?.classList.add('hidden');
+      this.syncTitleSaveUi();
+    });
+    document.getElementById('unlockAllDemoBtn')?.addEventListener('click', () => {
+      this.saveData.unlockedWeapons = WEAPONS.map((w) => w.id);
+      persistSave(this.saveData);
+      this.renderShopModal();
+      this.syncTitleSaveUi();
     });
     document.getElementById('backMenuBtn')?.addEventListener('click', () => {
       this.started = false;
@@ -818,6 +888,14 @@ export class BattleScene extends Phaser.Scene {
     });
     document.getElementById('parryBtn')?.addEventListener('click', () => this.started && !this.paused && this.triggerParry());
     document.getElementById('ordnanceBtn')?.addEventListener('click', () => this.started && !this.paused && this.fireDisposableOrdnance());
+    document.getElementById('reloadBtn')?.addEventListener('click', () => this.started && !this.paused && this.triggerManualReload());
+    document.getElementById('mudraBtn')?.addEventListener('click', () => this.started && !this.paused && this.openMudraQte());
+    document.querySelectorAll('.mudra-seal-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const seal = (btn as HTMLElement).dataset.seal ?? '';
+        this.handleMudraSealClick(seal);
+      });
+    });
     document.getElementById('muteBtn')?.addEventListener('click', (e) => {
       this.audio.setMuted(!this.audio.muted);
       (e.currentTarget as HTMLButtonElement).style.opacity = this.audio.muted ? '0.45' : '1';
@@ -965,6 +1043,10 @@ export class BattleScene extends Phaser.Scene {
   public selectWeapon(slot: number): void {
     const found = WEAPONS.find((w) => w.slot === slot);
     if (!found) return;
+    if (!this.saveData.unlockedWeapons.includes(found.id)) {
+      this.spawnFloatingText(this.scale.width / 2, this.scale.height * 0.65, `🔒 ${found.shortName}尚未解鎖！請至軍火商店購買`, '#fbbf24');
+      return;
+    }
     this.currentWeapon = found;
     this.isReloading = false;
     this.reloadTimer = 0;
@@ -986,6 +1068,17 @@ export class BattleScene extends Phaser.Scene {
     this.rightFistGfx.removeAll(true);
 
     const isMelee = this.currentWeapon.id === 'melee';
+    if (isMelee && this.selectedPersonaId === 'jiangshi_young' && this.textures.exists('fp_peach_sword')) {
+      this.weaponGfx.setVisible(true);
+      this.leftFistGfx.setVisible(false);
+      this.rightFistGfx.setVisible(false);
+      const sword = this.add.image(0, -108, 'fp_peach_sword').setDisplaySize(230, 260);
+      this.weaponGfx.add(sword);
+      this.muzzleFlashGfx = this.add.circle(-18, -210, 22, 0xfacc15, 0);
+      this.weaponGfx.add(this.muzzleFlashGfx);
+      return;
+    }
+
     this.weaponGfx.setVisible(!isMelee);
     this.leftFistGfx.setVisible(isMelee);
     this.rightFistGfx.setVisible(isMelee);
@@ -1077,9 +1170,9 @@ export class BattleScene extends Phaser.Scene {
       this.spawnFloatingText(this.scale.width / 2, this.scale.height * 0.72, '⚡ 防護罩能量不足!', '#94a3b8');
       return;
     }
-    this.parryWindow = 0.22;
-    this.shieldWindow = 0.46;
-    this.parryCooldown = 0.48;
+    this.parryWindow = 0.28;
+    this.shieldWindow = 0.52;
+    this.parryCooldown = 0.45;
     if (!this.checkParryHits()) {
       this.spawnShieldEffect(this.scale.width / 2, this.scale.height * 0.74, 'open');
     }
@@ -1171,8 +1264,8 @@ export class BattleScene extends Phaser.Scene {
       const p = this.projectiles[i];
       if (!p.parryable) continue;
 
-      const isPerfect = this.parryWindow > 0 && p.z >= 0.56;
-      const isBlock = !isPerfect && this.shieldWindow > 0 && p.z >= 0.36;
+      const isPerfect = this.parryWindow > 0 && p.z >= 0.48;
+      const isBlock = !isPerfect && this.shieldWindow > 0 && p.z >= 0.32;
       if (!isPerfect && !isBlock) continue;
 
       const hitX = p.x;
@@ -1369,7 +1462,7 @@ export class BattleScene extends Phaser.Scene {
       this.muzzleFlashGfx.setAlpha(this.weaponFlashTimer > 0 ? 0.95 : 0);
     }
 
-    this.playerSp = Math.min(this.maxPlayerSp, this.playerSp + 8 * dt);
+    this.playerSp = Math.min(this.maxPlayerSp, this.playerSp + getSpRegenRate(this.saveData) * dt);
     this.dodgeCooldown = Math.max(0, this.dodgeCooldown - dt);
     this.dodgeIframeTimer = Math.max(0, this.dodgeIframeTimer - dt);
     this.parryCooldown = Math.max(0, this.parryCooldown - dt);
@@ -1419,8 +1512,9 @@ export class BattleScene extends Phaser.Scene {
     const ammo = this.magAmmo[w.id] ?? 0;
     if (ammo <= 0) {
       this.isReloading = true;
-      this.reloadTimer = w.reloadSec;
+      this.reloadTimer = w.reloadSec * 1.5;
       this.audio.playReloadClick();
+      this.spawnFloatingText(this.aimX, this.aimY - 24, '彈匣打空！慢速裝填...', '#fbbf24');
       return;
     }
     if (this.playerSp < w.spCost) {
@@ -1467,11 +1561,11 @@ export class BattleScene extends Phaser.Scene {
           // 誤擊白圈：立刻觸發 Boss 反擊懲罰
           rc.gfx.destroy();
           this.redCircles.splice(i, 1);
-          this.playerHp = Math.max(0, this.playerHp - 18);
+          this.playerHp = Math.max(0, this.playerHp - 12);
           this.audio.playPlayerHurt();
           this.cameras.main.shake(170, 0.015);
           this.spawnHitSpark(hx, hy, 0xffffff);
-          this.spawnFloatingText(rc.x, rc.y, '誤擊白圈！反擊 -18 HP!', '#f43f5e');
+          this.spawnFloatingText(rc.x, rc.y, '誤擊白圈！反擊 -12 HP!', '#f43f5e');
           if (this.playerHp <= 0) this.finishBattle(false);
           return;
         }
@@ -1562,17 +1656,21 @@ export class BattleScene extends Phaser.Scene {
 
     if (
       this.boss.hp > 0 &&
-      Math.abs(hx - this.boss.root.x) <= 56 * bScale &&
-      Math.abs(hy - this.boss.root.y) <= 98 * bScale
+      Math.abs(hx - this.boss.root.x) <= 68 * bScale &&
+      Math.abs(hy - this.boss.root.y) <= 108 * bScale
     ) {
       const isStaggered = this.boss.aiState === 'STAGGERED';
-      const baseDmg = isStaggered ? Math.round(w.damage * w.staggerMult) : w.damage;
+      const isCoreHit = this.boss.coreExposedTimer > 0 && Math.abs(hx - this.boss.root.x) <= 44 * bScale;
+      const upgradedDmg = Math.round(w.damage * getDamageMult(this.saveData));
+      const baseDmg = isStaggered ? Math.round(upgradedDmg * w.staggerMult) : upgradedDmg;
       const res = this.boss.applyDamage(baseDmg, hx, w.id === 'plasma' ? 12 : 4);
       this.totalDamage += res.actualDamage;
       this.playerSp = Math.min(this.maxPlayerSp, this.playerSp + w.spGainOnHit);
-      this.spawnHitSpark(hx, hy, isStaggered ? 0xfacc15 : 0xffffff);
+      this.spawnHitSpark(hx, hy, isCoreHit ? 0xf472b6 : isStaggered ? 0xfacc15 : 0xffffff);
       if (res.actualDamage > 0) {
-        this.spawnFloatingText(hx, hy - 20, `-${res.actualDamage}${isStaggered ? ' CRIT!' : ''}`, isStaggered ? '#facc15' : '#ffffff');
+        const tag = isCoreHit ? ' CORE HIT 2.0x!' : isStaggered ? ' CRIT!' : '';
+        const col = isCoreHit ? '#f472b6' : isStaggered ? '#facc15' : '#ffffff';
+        this.spawnFloatingText(hx, hy - 20, `-${res.actualDamage}${tag}`, col);
       }
       if (this.boss.hp <= 0) this.finishBattle(true);
       return;
@@ -1624,7 +1722,7 @@ export class BattleScene extends Phaser.Scene {
         z: 0.04,
         speedZ: 0.44,
         damage: 12,
-        hp: 36,
+        hp: 30,
         parryable: false,
         piercesCover: false,
         drainSp: false,
@@ -1637,7 +1735,10 @@ export class BattleScene extends Phaser.Scene {
 
   private spawnMagicOrb(ox: number, oy: number, drainSp: boolean): void {
     const { width, height } = this.scale;
-    const spell = WORKPLACE_SPELLS[Math.floor(Math.random() * WORKPLACE_SPELLS.length)];
+    const isJiangshi = this.boss?.persona.specialMechanic === 'jiangshiYoung';
+    const spell = isJiangshi
+      ? { label: '屍毒鬼火', textureKey: 'vfx_ghost_fire', tint: 0xffffff, textColor: '#2dd4bf', damage: 18 }
+      : WORKPLACE_SPELLS[Math.floor(Math.random() * WORKPLACE_SPELLS.length)];
     this.spawnFloatingText(ox, oy - 36, spell.label, spell.textColor);
 
     const gfx = this.add.container(ox, oy).setDepth(18);
@@ -1747,7 +1848,7 @@ export class BattleScene extends Phaser.Scene {
     this.spawnComicSfx(width / 2 - 230, height * 0.28, 'ゴゴゴゴゴ…', '#c084fc', -12, 40);
     this.spawnComicSfx(width / 2 + 230, height * 0.31, 'ドドドドド!!', '#f87171', 10, 38);
 
-    this.redCircleTimer = 5.5;
+    this.redCircleTimer = 6.5;
     const rcSpreadX = Math.min(165, width * 0.28);
     // 紅白混合圈檢定：3 個移動紅圈 + 1 個干擾白圈（誤擊白圈觸發反擊）
     const circlesToSpawn: Array<{ kind: 'red' | 'white'; ox: number; oy: number; vx: number; vy: number }> = [
@@ -1787,9 +1888,9 @@ export class BattleScene extends Phaser.Scene {
         y: ry,
         vx: spec.vx,
         vy: spec.vy,
-        hp: 90,
-        maxHp: 90,
-        radius: 38,
+        hp: 70,
+        maxHp: 70,
+        radius: isWhite ? 30 : 42,
         gfx,
         outerArc,
         timerArc,
@@ -1854,8 +1955,8 @@ export class BattleScene extends Phaser.Scene {
   private updateProjectiles(dt: number, _timeSec: number): void {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
-      // 飛彈一開始較慢 (0.14)，越接近越快加速衝臉 (0.14 + z^1.55 * 1.15)
-      const dz = p.kind === 'missile' ? (0.14 + Math.pow(p.z, 1.55) * 1.15) * dt : p.speedZ * dt;
+      // 飛彈一開始較慢 (0.14)，越接近越快加速衝臉 (0.14 + z^1.55 * 0.95)
+      const dz = p.kind === 'missile' ? (0.14 + Math.pow(p.z, 1.55) * 0.95) * dt : p.speedZ * dt;
       p.z += dz;
       const depthBoost = p.kind === 'missile' ? 0.35 + Math.pow(p.z, 1.35) * 1.6 : 1.0;
       if (p.homing && p.z < 0.75) {
@@ -1865,7 +1966,7 @@ export class BattleScene extends Phaser.Scene {
       p.x += p.vx * depthBoost * dt;
       p.y += p.vy * depthBoost * dt;
       p.gfx.setPosition(p.x, p.y);
-      const scale = p.kind === 'missile' ? 0.16 + Math.pow(p.z, 1.65) * 1.38 : 0.42 + p.z * 0.95;
+      const scale = p.kind === 'missile' ? 0.36 + Math.pow(p.z, 1.45) * 1.6 : 0.45 + p.z * 1.05;
       p.gfx.setScale(scale);
 
       if (p.vfxSprite && p.kind === 'magic') {
@@ -1921,7 +2022,7 @@ export class BattleScene extends Phaser.Scene {
   private updateRedCircles(dt: number): void {
     if (this.redCircles.length === 0) return;
     this.redCircleTimer -= dt;
-    const ratio = Math.max(0, this.redCircleTimer / 5.5);
+    const ratio = Math.max(0, this.redCircleTimer / 6.5);
     const { width, height } = this.scale;
 
     for (const rc of this.redCircles) {
@@ -2152,19 +2253,214 @@ export class BattleScene extends Phaser.Scene {
     const ammo = this.magAmmo[this.currentWeapon.id] ?? 0;
     (document.getElementById('ammoText') as HTMLElement).textContent =
       this.currentWeapon.id === 'melee' ? '∞' : `${ammo} / ${this.currentWeapon.magSize}`;
+    const reloadBtn = document.getElementById('reloadBtn');
+    if (reloadBtn) {
+      const showReload =
+        this.currentWeapon.id !== 'melee' &&
+        !this.isReloading &&
+        ammo < this.currentWeapon.magSize &&
+        ammo <= Math.ceil(this.currentWeapon.magSize * 0.35);
+      reloadBtn.classList.toggle('hidden', !showReload);
+    }
+  }
+
+  private triggerManualReload(): void {
+    const w = this.currentWeapon;
+    if (w.id === 'melee' || this.isReloading) return;
+    const ammo = this.magAmmo[w.id] ?? 0;
+    if (ammo >= w.magSize) return;
+    this.isReloading = true;
+    this.reloadTimer = w.reloadSec;
+    this.audio.playReloadClick();
+    this.spawnFloatingText(this.aimX, this.aimY - 20, '⚡ 戰術快換中!', '#38bdf8');
+  }
+
+  private openMudraQte(): void {
+    if (this.mudraOpen || this.selectedPersonaId !== 'jiangshi_young') return;
+    if (this.playerSp < 50) {
+      this.spawnFloatingText(this.scale.width / 2, this.scale.height * 0.72, '⚡ 靈氣不足 50！', '#94a3b8');
+      return;
+    }
+    this.mudraOpen = true;
+    this.mudraStep = 0;
+    this.paused = true;
+    this.tweens.pauseAll();
+    const prog = document.getElementById('mudraProgress');
+    if (prog) prog.textContent = '○ ○ ○';
+    document.getElementById('mudraModal')?.classList.remove('hidden');
+  }
+
+  private handleMudraSealClick(seal: string): void {
+    if (!this.mudraOpen) return;
+    const expected = this.mudraSeq[this.mudraStep];
+    if (seal === expected) {
+      this.mudraStep++;
+      this.audio.playReloadClick();
+      const marks = this.mudraSeq.map((_, idx) => (idx < this.mudraStep ? '●' : '○')).join(' ');
+      const prog = document.getElementById('mudraProgress');
+      if (prog) prog.textContent = marks;
+      if (this.mudraStep >= this.mudraSeq.length) {
+        this.castMudraThunder(1.4);
+      }
+    } else {
+      this.castMudraThunder(0.8);
+    }
+  }
+
+  private castMudraThunder(mult: number): void {
+    this.mudraOpen = false;
+    this.paused = false;
+    this.tweens.resumeAll();
+    document.getElementById('mudraModal')?.classList.add('hidden');
+    this.playerSp = Math.max(0, this.playerSp - 50);
+
+    const dmg = Math.round(280 * mult);
+    this.audio.playExplosion();
+    this.cameras.main.flash(180, 56, 189, 248);
+    this.cameras.main.shake(220, 0.016);
+    if (this.boss) {
+      this.spawnComicSfx(this.boss.root.x, this.boss.root.y - 40, mult > 1 ? '五雷掌心雷!!' : '小雷法!', '#38bdf8', -6, 36);
+      const res = this.boss.applyDamage(dmg, this.boss.root.x, 45);
+      this.totalDamage += res.actualDamage;
+      this.spawnFloatingText(this.boss.root.x, this.boss.root.y - 30, `⚡ -${res.actualDamage}`, '#38bdf8');
+      if (this.boss.hp <= 0) this.finishBattle(true);
+    }
   }
 
   private finishBattle(victory: boolean): void {
     this.started = false;
-    const elapsed = this.battleElapsedSec.toFixed(1);
+    const elapsedNum = Number(this.battleElapsedSec.toFixed(1));
+    const elapsed = elapsedNum.toFixed(1);
+    const rewards = recordBattleRewards(this.saveData, this.selectedPersonaId, victory, this.totalDamage, elapsedNum);
+    this.syncTitleSaveUi();
+
+    const epilogue =
+      this.selectedPersonaId === 'girlfriend'
+        ? victory
+          ? '<div style="color:#f472b6;margin-top:6px;">💬 「好啦…看在你這麼認真哄我的份上，這次就原諒你！晚上吃火鍋！」</div>'
+          : '<div style="color:#fda4af;margin-top:6px;">💬 「自己去旁邊想清楚錯在哪再來找我！（提示：優先打爆冷戰結界儀）」</div>'
+        : '';
+
     (document.getElementById('resultTitle') as HTMLElement).textContent = victory
       ? `🎉 ${this.boss.persona.title}擊破！壓力徹底釋放！`
       : '😵 體力歸零！被職場魔法淹沒';
     (document.getElementById('resultBody') as HTMLElement).innerHTML = `
       <div>🎯 累計輸出傷害：<strong>${this.totalDamage}</strong></div>
       <div>⚔️ 空間彈反成功：<strong>${this.parryCount} 次</strong></div>
-      <div>⏱️ 戰鬥耗時：<strong>${elapsed} 秒</strong></div>
+      <div>⏱️ 戰鬥耗時：<strong>${elapsed} 秒</strong>${rewards.isNewBest ? ' <span style="color:#facc15;">★ 新紀錄!</span>' : ''}</div>
+      <div style="margin-top:6px;color:#facc15;">💰 獲得信用點：<strong>+${rewards.earnedCredits}</strong> ｜ 📘 戰鬥經驗：<strong>+${rewards.earnedData}</strong></div>
+      ${epilogue}
     `;
     document.getElementById('resultModal')?.classList.remove('hidden');
+  }
+
+  private syncTitleSaveUi(): void {
+    const cEl = document.getElementById('titleCredits');
+    const dEl = document.getElementById('titleBattleData');
+    const sEl = document.getElementById('shopCredits');
+    if (cEl) cEl.textContent = String(this.saveData.credits);
+    if (dEl) dEl.textContent = String(this.saveData.battleData);
+    if (sEl) sEl.textContent = String(this.saveData.credits);
+  }
+
+  private renderShopModal(): void {
+    const body = document.getElementById('shopBody');
+    if (!body) return;
+    this.syncTitleSaveUi();
+
+    const rows: string[] = [];
+    const upgItems: Array<{ key: 'damageLv' | 'spRegenLv' | 'coverLv'; name: string; desc: string }> = [
+      { key: 'damageLv', name: '火力強化模組', desc: '全武器傷害 +10% / 級' },
+      { key: 'spRegenLv', name: '防護罩充能', desc: 'SP 回復速度 +15% / 級' },
+      { key: 'coverLv', name: '掩體裝甲強化', desc: '掩體耐久 +25 HP / 級' },
+    ];
+    for (const u of upgItems) {
+      const lv = this.saveData.upgrades[u.key];
+      const cost = getUpgradeCost(lv);
+      const maxed = lv >= 5;
+      rows.push(`
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px;background:rgba(255,255,255,0.05);border-radius:8px;">
+          <div><strong>${u.name} (Lv.${lv}/5)</strong><div style="font-size:11px;color:#94a3b8;">${u.desc}</div></div>
+          <button type="button" class="primary-btn shop-upg-btn" data-upg="${u.key}" ${maxed || this.saveData.credits < cost ? 'disabled' : ''} style="padding:4px 10px;font-size:12px;">
+            ${maxed ? '已滿級' : `💰 ${cost}`}
+          </button>
+        </div>
+      `);
+    }
+
+    for (const w of WEAPONS) {
+      if (w.id === 'melee' || w.id === 'smg') continue;
+      const owned = this.saveData.unlockedWeapons.includes(w.id);
+      const cost = WEAPON_UNLOCK_COSTS[w.id];
+      rows.push(`
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px;background:rgba(255,255,255,0.05);border-radius:8px;">
+          <div><strong>${w.name}</strong><div style="font-size:11px;color:#94a3b8;">${w.desc}</div></div>
+          <button type="button" class="secondary-btn shop-wpn-btn" data-wpn="${w.id}" ${owned || this.saveData.credits < cost ? 'disabled' : ''} style="padding:4px 10px;font-size:12px;">
+            ${owned ? '✅ 已擁有' : `解鎖 💰 ${cost}`}
+          </button>
+        </div>
+      `);
+    }
+
+    body.innerHTML = rows.join('');
+    body.querySelectorAll('.shop-upg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = (btn as HTMLElement).dataset.upg as 'damageLv' | 'spRegenLv' | 'coverLv';
+        const lv = this.saveData.upgrades[key];
+        const cost = getUpgradeCost(lv);
+        if (lv < 5 && this.saveData.credits >= cost) {
+          this.saveData.credits -= cost;
+          this.saveData.upgrades[key]++;
+          persistSave(this.saveData);
+          this.renderShopModal();
+        }
+      });
+    });
+    body.querySelectorAll('.shop-wpn-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const wid = (btn as HTMLElement).dataset.wpn as WeaponDef['id'];
+        const cost = WEAPON_UNLOCK_COSTS[wid];
+        if (!this.saveData.unlockedWeapons.includes(wid) && this.saveData.credits >= cost) {
+          this.saveData.credits -= cost;
+          this.saveData.unlockedWeapons.push(wid);
+          persistSave(this.saveData);
+          this.renderShopModal();
+        }
+      });
+    });
+  }
+
+  private startBattleWithStoryCheck(bossName: string): void {
+    if (this.selectedPersonaId !== 'girlfriend') {
+      this.startBattle(bossName);
+      return;
+    }
+    const modal = document.getElementById('storyModal');
+    const speaker = document.getElementById('storySpeaker');
+    const text = document.getElementById('storyText');
+    const choices = document.getElementById('storyChoices');
+    const skipBtn = document.getElementById('storySkipBtn');
+    if (!modal || !speaker || !text || !choices || !skipBtn) {
+      this.startBattle(bossName);
+      return;
+    }
+
+    speaker.textContent = '傲嬌女友 — 戰前對峙';
+    text.textContent = '「你看看現在幾點了？訊息已讀三個小時是什麼意思？別跟我說你在加班寫程式！」';
+    choices.innerHTML = `
+      <button type="button" id="storyChoiceA" class="primary-btn">「寶貝我剛在修 Bug 啦！」（開局全滿防護罩）</button>
+      <button type="button" id="storyChoiceB" class="secondary-btn">「我們先冷靜一下好不好？」（額外獲得 +1 發 RPG）</button>
+    `;
+    modal.classList.remove('hidden');
+
+    const launch = (spBonus: number, rpgBonus: number) => {
+      modal.classList.add('hidden');
+      this.storyBonusSp = spBonus;
+      this.storyBonusRpg = rpgBonus;
+      this.startBattle(bossName);
+    };
+    document.getElementById('storyChoiceA')?.addEventListener('click', () => launch(20, 0), { once: true });
+    document.getElementById('storyChoiceB')?.addEventListener('click', () => launch(0, 1), { once: true });
+    skipBtn.onclick = () => launch(0, 0);
   }
 }

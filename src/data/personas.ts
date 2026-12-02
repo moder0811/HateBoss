@@ -1,4 +1,4 @@
-export type PersonaId = 'boss' | 'ceo' | 'hr' | 'colleague' | 'girlfriend' | 'blue_camp' | 'green_camp';
+export type PersonaId = 'boss' | 'ceo' | 'hr' | 'colleague' | 'girlfriend' | 'blue_camp' | 'green_camp' | 'jiangshi_young';
 
 export interface PuppetRigDef {
   torsoTexture: string;
@@ -18,6 +18,7 @@ export interface PersonaDef {
   minionTexture: string;
   bgTexture: string;
   hasFullBodyArt?: boolean;
+  visualScale?: number;
   puppet?: PuppetRigDef;
   capeColor: number;
   accentColor: number;
@@ -30,7 +31,8 @@ export interface PersonaDef {
     | 'colleagueDecoy'
     | 'girlfriendReflect'
     | 'blueCampaign'
-    | 'greenRally';
+    | 'greenRally'
+    | 'jiangshiYoung';
   quotes: string[];
   hitQuotes: string[];
 }
@@ -140,6 +142,7 @@ export const PERSONAS: Record<PersonaId, PersonaDef> = {
     bodyTexture: 'boss_girlfriend',
     minionTexture: 'minion_girlfriend',
     bgTexture: 'bg_girlfriend',
+    visualScale: 0.78,
     puppet: {
       torsoTexture: 'boss_girlfriend_torso',
       leftArmTexture: 'boss_girlfriend_arm_l',
@@ -189,5 +192,30 @@ export const PERSONAS: Record<PersonaId, PersonaDef> = {
     specialMechanic: 'greenRally',
     quotes: ['現場直播講清楚!', '大家站出來聽我說!', '麥克風幫我開大聲一點!', '這題我們直接對決!'],
     hitQuotes: ['別想打斷我的演講!', '支持者都在看著呢!', '爆炸頭不能亂摸!'],
+  },
+  jiangshi_young: {
+    id: 'jiangshi_young',
+    title: '年輕殭屍',
+    defaultName: '少爺僵屍 / 荒廢義莊',
+    maxHp: 1400,
+    bodyTexture: 'boss_jiangshi_young_torso',
+    minionTexture: 'minion_jiangshi',
+    bgTexture: 'bg_yizhuang',
+    visualScale: 0.9,
+    puppet: {
+      torsoTexture: 'boss_jiangshi_young_torso',
+      leftArmTexture: 'boss_jiangshi_young_arm_l',
+      rightArmTexture: 'boss_jiangshi_young_arm_r',
+      headIdleTexture: 'jiangshi_head_idle',
+      headHitTexture: 'jiangshi_head_hit',
+      headAngryTexture: 'jiangshi_head_angry',
+    },
+    capeColor: 0x0f172a,
+    accentColor: 0x2dd4bf,
+    leftPartName: '額頭鎮屍黃符',
+    rightPartName: '屍氣護臂',
+    specialMechanic: 'jiangshiYoung',
+    quotes: ['呼…有人氣的味道…', '本少爺剛起床肚子餓了!', '別躲在供桌後面!', '把你的陽氣交出來!'],
+    hitQuotes: ['哎呀！這是桃木劍?!', '誰貼的符這麼痛!', '好膽別跑！'],
   },
 };

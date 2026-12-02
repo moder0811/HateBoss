@@ -77,6 +77,8 @@ export class BossEntity {
   public readonly maxPosture = 100;
   public phase: 1 | 2 | 3 = 1;
   public aiState: BossAiState = 'PATROL';
+  public coreExposedTimer = 0;
+  private coreGfx!: Phaser.GameObjects.Container;
 
   private baseY: number;
   private vx = 115;
@@ -173,9 +175,29 @@ export class BossEntity {
 
     this.root.add(this.bodyContainer);
 
-    // 使用真實去背生成貼圖掛載左右部位
-    this.parts.push(this.createPart('leftPart', persona.leftPartName, -92, -20, 'part_missile_pod', 0xf97316));
-    this.parts.push(this.createPart('rightPart', persona.rightPartName, 92, -20, 'part_arcane_core', 0x38bdf8));
+    // 使用真實去背生成貼圖掛載左右部位（年輕殭屍使用專屬黃符與屍氣護臂）
+    const isJiangshi = persona.specialMechanic === 'jiangshiYoung';
+    this.parts.push(
+      this.createPart('leftPart', persona.leftPartName, -92, -20, isJiangshi ? 'part_jiangshi_talisman' : 'part_missile_pod', isJiangshi ? 0xfacc15 : 0xf97316)
+    );
+    this.parts.push(
+      this.createPart('rightPart', persona.rightPartName, 92, -20, isJiangshi ? 'part_jiangshi_armor' : 'part_arcane_core', isJiangshi ? 0x2dd4bf : 0x38bdf8)
+    );
+
+    // 胸口核心 (Core Hit 2.0x) 發光容器
+    this.coreGfx = scene.add.container(0, -18).setVisible(false);
+    const cOuter = scene.add.circle(0, 0, 34, 0xf472b6, 0.25).setStrokeStyle(3, 0xf472b6, 0.95);
+    const cInner = scene.add.circle(0, 0, 15, 0x2dd4bf, 0.92).setStrokeStyle(2, 0xffffff, 0.95);
+    const cLabel = scene.add.text(0, 42, 'CORE 2.0x', {
+      fontFamily: 'ui-monospace, Consolas, monospace',
+      fontSize: '11px',
+      fontStyle: 'bold',
+      color: '#f472b6',
+      stroke: '#000000',
+      strokeThickness: 3,
+    }).setOrigin(0.5);
+    this.coreGfx.add([cOuter, cInner, cLabel]);
+    this.bodyContainer.add(this.coreGfx);
 
     // 頭頂跟隨血條、架勢條與名稱銘牌（取代頂部固定資訊條）
     this.overheadContainer = scene.add.container(0, -158);
@@ -221,15 +243,20 @@ export class BossEntity {
     ]);
     this.root.add(this.overheadContainer);
 
-    // 酸話對話框（微調至右肩側上方，避免與頭頂血條重疊）
-    this.speechContainer = scene.add.container(126, -98);
+    // 日漫／JoJo 擬聲詞風格魄力抱怨詞（大字體、粗黑描邊、傾斜彈出）
+    this.speechContainer = scene.add.container(145, -104);
     this.speechBg = scene.add.graphics();
+    const shoutColor =
+      persona.id === 'girlfriend' ? '#f9a8d4' : persona.id === 'jiangshi_young' ? '#5eead4' : '#fef08a';
     this.speechText = scene.add
       .text(0, 0, persona.quotes[0], {
-        fontFamily: '"Microsoft JhengHei", sans-serif',
-        fontSize: '13px',
-        fontStyle: 'bold',
-        color: '#18181b',
+        fontFamily: '"Microsoft JhengHei", "Impact", sans-serif',
+        fontSize: '26px',
+        fontStyle: 'bold italic',
+        color: shoutColor,
+        stroke: '#09090b',
+        strokeThickness: 7,
+        shadow: { offsetX: 3, offsetY: 3, color: '#000000', blur: 0, fill: true },
       })
       .setOrigin(0.5);
     this.speechContainer.add([this.speechBg, this.speechText]);
@@ -314,11 +341,12 @@ export class BossEntity {
     container.add([glowRing, sprite, hpBg, hpFill]);
     this.root.add(container);
 
+    const partHp = this.persona.specialMechanic === 'jiangshiYoung' ? 260 : 420;
     return {
       id,
       name,
-      hp: 420,
-      maxHp: 420,
+      hp: partHp,
+      maxHp: partHp,
       destroyed: false,
       container,
       sprite,
@@ -331,7 +359,7 @@ export class BossEntity {
   }
 
   public setBaseScale(scale: number): void {
-    this.baseScale = scale;
+    this.baseScale = scale * (this.persona.visualScale ?? 1.0);
   }
 
   public setBaseY(y: number): void {
@@ -369,16 +397,18 @@ export class BossEntity {
 
   public setSpeech(text: string, duration = 2.6): void {
     this.speechText.setText(text);
-    const w = Math.max(115, this.speechText.width + 24);
-    const h = 32;
     this.speechBg.clear();
-    this.speechBg.fillStyle(0xffffff, 0.96);
-    this.speechBg.lineStyle(2.5, 0x09090b, 1);
-    this.speechBg.fillRoundedRect(-w / 2, -h / 2, w, h, 8);
-    this.speechBg.strokeRoundedRect(-w / 2, -h / 2, w, h, 8);
-    this.speechBg.fillStyle(0xffffff, 1);
-    this.speechBg.fillTriangle(-14, h / 2 - 1, -24, h / 2 + 12, -4, h / 2 - 1);
+    const side = Math.random() < 0.5 ? -1 : 1;
+    this.speechContainer.setPosition(side * 138, -96 + (Math.random() - 0.5) * 24);
+    this.speechContainer.setAngle(side * -8 + (Math.random() - 0.5) * 6);
+    this.speechContainer.setScale(1.45);
     this.speechContainer.setVisible(true);
+    this.scene.tweens.add({
+      targets: this.speechContainer,
+      scale: 1.0,
+      duration: 220,
+      ease: 'Back.Out',
+    });
     this.speechTimer = duration;
   }
 
@@ -472,14 +502,50 @@ export class BossEntity {
       return;
     }
 
-    const breathe = 1 + Math.sin(timeSec * 3.8) * 0.02;
+    if (this.coreExposedTimer > 0) {
+      this.coreExposedTimer = Math.max(0, this.coreExposedTimer - dt);
+      this.coreGfx.setVisible(true);
+      const pulse = 1 + Math.sin(timeSec * 14) * 0.12;
+      this.coreGfx.setScale(pulse);
+      if (
+        this.coreExposedTimer === 0 &&
+        (this.persona.specialMechanic === 'jiangshiYoung' || this.persona.specialMechanic === 'girlfriendReflect')
+      ) {
+        const shieldPart = this.parts[0];
+        shieldPart.destroyed = false;
+        shieldPart.hp = shieldPart.maxHp;
+        shieldPart.hpFill.width = 50;
+        shieldPart.sprite.setAlpha(1);
+        shieldPart.sprite.clearTint();
+        this.setSpeech(
+          this.persona.specialMechanic === 'girlfriendReflect'
+            ? '哼！我才沒有原諒你！(護甲閉合)'
+            : '陰氣重聚！鎮屍黃符重新閉合！',
+          2.2
+        );
+      }
+    } else {
+      this.coreGfx.setVisible(false);
+    }
+
+    const breatheSpeed = this.phase === 3 ? 5.2 : 3.4;
+    const breathe = 1 + Math.sin(timeSec * breatheSpeed) * 0.024;
+    const leanAngle = this.aiState === 'PATROL' ? Math.sign(this.vx) * 0.045 : 0;
     this.bodyContainer.setScale(breathe, 2 - breathe);
     this.bodyContainer.y = Phaser.Math.Linear(this.bodyContainer.y, 0, Math.min(1, dt * 8));
-    this.bodyContainer.rotation = this.hitTilt;
+    this.bodyContainer.rotation = this.hitTilt + leanAngle;
 
-    const armSwing = Math.sin(timeSec * 3.2) * 0.14;
-    this.leftArm.rotation = armSwing;
-    this.rightArm.rotation = -armSwing;
+    if (this.puppetHead) {
+      this.puppetHead.y = -108 + Math.sin((timeSec - 0.18) * breatheSpeed) * 3.5;
+    }
+
+    const armLag = this.aiState === 'PATROL' ? -Math.sign(this.vx) * 0.07 : 0;
+    const armSwing =
+      this.persona.specialMechanic === 'jiangshiYoung'
+        ? Math.sin((timeSec - 0.15) * 4.8) * 0.08
+        : Math.sin((timeSec - 0.18) * 3.2) * 0.14;
+    this.leftArm.rotation = armSwing + armLag;
+    this.rightArm.rotation = -armSwing + armLag;
 
     const walkStep = Math.sin(timeSec * 5.2);
     this.leftLeg.y = 72 + Math.max(0, walkStep) * -7;
@@ -488,10 +554,13 @@ export class BossEntity {
     this.rightLeg.rotation = -walkStep * 0.08;
 
     if (this.aiState === 'PATROL') {
-      const baseSpeed = this.persona.specialMechanic === 'colleagueDecoy' ? 165 : 112;
+      const baseSpeed = this.persona.specialMechanic === 'colleagueDecoy' ? 165 : this.persona.specialMechanic === 'jiangshiYoung' ? 98 : 112;
       const speedMult = this.phase === 2 ? 1.35 : 1.0;
       this.root.x += Math.sign(this.vx) * baseSpeed * speedMult * dt;
-      this.root.y = this.baseY + Math.sin(timeSec * 2.4) * 8;
+      this.root.y =
+        this.persona.specialMechanic === 'jiangshiYoung'
+          ? this.baseY - Math.abs(Math.sin(timeSec * 4.8)) * 26
+          : this.baseY + Math.sin(timeSec * 2.4) * 8;
 
       if (this.root.x < minX) {
         this.root.x = minX;
@@ -672,9 +741,17 @@ export class BossEntity {
       return { actualDamage: 0, staggeredNow: false };
     }
 
-    // 小氣 CEO 左部位「黃金保險箱」未破壞前減傷 35%
-    const vaultArmor = this.persona.specialMechanic === 'ceoVaultHeal' && !this.parts[0].destroyed ? 0.65 : 1.0;
-    const mult = (this.aiState === 'STAGGERED' ? 1.8 : 1.0) * vaultArmor;
+    // 外層護甲/部位未破壞前減傷（CEO 35%、傲嬌女友面子護甲 35%、年輕殭屍黃符 30%）
+    const vaultArmor =
+      (this.persona.specialMechanic === 'ceoVaultHeal' || this.persona.specialMechanic === 'girlfriendReflect') &&
+      !this.parts[0].destroyed
+        ? 0.65
+        : this.persona.specialMechanic === 'jiangshiYoung' && !this.parts[0].destroyed
+          ? 0.7
+          : 1.0;
+    const isCoreHit = this.coreExposedTimer > 0 && Math.abs(hitX - this.root.x) <= 44 * this.root.scale;
+    const coreMult = isCoreHit ? 2.0 : 1.0;
+    const mult = (this.aiState === 'STAGGERED' ? 1.8 : 1.0) * vaultArmor * coreMult;
     const actualDamage = Math.round(amount * mult);
     this.hp = Math.max(0, this.hp - actualDamage);
     this.hitFlashTimer = 0.08;
@@ -727,6 +804,15 @@ export class BossEntity {
 
     if (part.hp <= 0) {
       part.destroyed = true;
+      if (this.persona.specialMechanic === 'jiangshiYoung' || this.persona.specialMechanic === 'girlfriendReflect') {
+        this.coreExposedTimer = 7.0;
+        this.setSpeech(
+          this.persona.specialMechanic === 'girlfriendReflect'
+            ? '被、被看穿真心了?! 才沒有咧!!'
+            : '護符破了?! 快護住屍丹!!',
+          2.4
+        );
+      }
       this.applyDamage(120, part.worldX, 35);
       return true;
     }
