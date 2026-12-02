@@ -71,11 +71,6 @@
       </div>
 
       <div class="weapon-dock">
-        <button id="wheelToggleBtn" class="wheel-pill-btn" title="開啟武器輪盤 (Q)">
-          <span id="currentWeaponIcon" class="weapon-icon-slot"></span>
-          <span id="currentWeaponLabel">戰術手槍</span>
-          <small>[Q]</small>
-        </button>
         <div class="ammo-readout">
           <span id="coverStateBadge" class="cover-badge in-cover">掩體內</span>
           <span id="ammoText" class="mono ammo-text">12 / 12</span>
@@ -83,10 +78,17 @@
       </div>
 
       <div class="hud-right-cluster">
-        <button id="parryBtn" class="tac-btn parry-cta" title="空間彈反 (Space / 右鍵)">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14.5 17.5L3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2"/></svg>
-          <span>彈反</span>
-        </button>
+        <div class="right-arc-actions">
+          <button id="wheelToggleBtn" class="wheel-pill-btn" title="開啟武器輪盤 (Q)">
+            <span id="currentWeaponIcon" class="weapon-icon-slot"></span>
+            <span id="currentWeaponLabel">戰術手槍</span>
+            <small>[Q]</small>
+          </button>
+          <button id="parryBtn" class="tac-btn parry-cta" title="空間彈反 (Space / 右鍵)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14.5 17.5L3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2"/></svg>
+            <span>彈反</span>
+          </button>
+        </div>
         <div id="aimJoystick" class="aim-joystick" title="拖拉瞄準並開火，放開蹲回掩體">
           <div class="joystick-ring"></div>
           <div id="aimKnob" class="joystick-knob"></div>

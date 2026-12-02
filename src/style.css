@@ -163,20 +163,20 @@ html, body {
 
 .tactical-banner {
   position: absolute;
-  top: 110px;
+  top: 76px;
   left: 50%;
   transform: translateX(-50%);
-  padding: 8px 20px;
-  border-radius: 8px;
-  background: rgba(220, 38, 38, 0.92);
-  border: 2px solid #fca5a5;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(220, 38, 38, 0.88);
+  border: 1.5px solid #fca5a5;
   color: #fff;
   font-weight: 900;
-  font-size: 16px;
-  letter-spacing: 0.05em;
+  font-size: 13px;
+  letter-spacing: 0.04em;
   z-index: 15;
   pointer-events: none;
-  box-shadow: 0 0 24px rgba(220, 38, 38, 0.6);
+  box-shadow: 0 4px 16px rgba(220, 38, 38, 0.45);
 }
 
 .tactical-banner.stagger {
@@ -216,6 +216,13 @@ html, body {
   align-items: flex-end;
   gap: 10px;
   pointer-events: auto;
+}
+
+.right-arc-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
 }
 
 .player-bars {
@@ -806,7 +813,18 @@ html, body {
   .hud-right-cluster {
     order: 2;
     align-items: flex-end;
-    gap: 8px;
+    gap: 6px;
+  }
+
+  .right-arc-actions {
+    gap: 5px;
+  }
+
+  .wheel-pill-btn {
+    padding: 5px 9px;
+    font-size: 11px;
+    gap: 4px;
+    white-space: nowrap;
   }
 
   .tac-btn.parry-cta {

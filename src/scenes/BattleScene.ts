@@ -434,9 +434,11 @@ export class BattleScene extends Phaser.Scene {
         onFireHeavyPierce: (ox, oy) => this.spawnHeavyPierce(ox, oy),
         onPhase2Trigger: () => this.handlePhase2(),
         onPostureBreak: () => this.handlePostureBreak(),
-        onTelegraphBanner: (msg, isGold = false) => {
+        onTelegraphBanner: (_msg, isGold = false) => {
           this.audio.playWarningBeep();
-          this.showBanner(msg, isGold, 2.2);
+          const bx = this.boss ? this.boss.root.x : width / 2;
+          const by = this.boss ? this.boss.root.y : height * 0.36;
+          this.spawnComicSfx(bx + (Math.random() < 0.5 ? -190 : 190), by - 35, isGold ? 'ゴゴゴゴゴ…' : 'ドドドドド!!', isGold ? '#c084fc' : '#f87171', -10, 32);
         },
         onSealWeapon: () => {
           this.sealedWeaponId = this.currentWeapon.id;
@@ -1010,6 +1012,7 @@ export class BattleScene extends Phaser.Scene {
       this.hitStopTimer = 0.075;
       this.playerSp = Math.min(this.maxPlayerSp, this.playerSp + 25);
       this.audio.playParryClang();
+      this.spawnComicSfx(p.x + (p.x < this.scale.width / 2 ? -95 : 95), p.y - 30, 'メメタァ!!', '#fde047', -12, 34);
       this.cameras.main.shake(120, 0.012);
 
       this.spawnSpatialParrySlash(hitX, hitY, true);
@@ -1292,6 +1295,7 @@ export class BattleScene extends Phaser.Scene {
         this.spawnFloatingText(hx, hy - 18, `-${dmg} (${part.name})`, '#38bdf8');
         if (destroyedNow) {
           this.audio.playExplosion();
+          this.spawnComicSfx(part.worldX + (part.worldX < this.scale.width / 2 ? -70 : 70), part.worldY - 25, 'ドガァァン!!', '#fb923c', -8, 34);
           this.showBanner(`💥 ${part.name} 破壞！架勢大幅削減！`, true, 1.8);
         }
         if (this.boss.hp <= 0) this.finishBattle(true);
@@ -1472,9 +1476,13 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private handlePhase2(): void {
-    this.showBanner('PHASE 2 覺醒！擊破紅圈打斷大招！', false, 2.5);
+    // 轉階段不顯示遮擋主畫面的文字描述，改用視覺震動＋JoJo 漫畫擬聲詞演出
     this.audio.playWarningBeep();
+    this.cameras.main.flash(180, 147, 51, 234);
+    this.cameras.main.shake(170, 0.011);
     const { width, height } = this.scale;
+    this.spawnComicSfx(width / 2 - 230, height * 0.28, 'ゴゴゴゴゴ…', '#c084fc', -12, 40);
+    this.spawnComicSfx(width / 2 + 230, height * 0.31, 'ドドドドド!!', '#f87171', 10, 38);
 
     this.redCircleTimer = 5.5;
     for (let i = -1; i <= 1; i++) {
@@ -1517,7 +1525,10 @@ export class BattleScene extends Phaser.Scene {
   private handlePostureBreak(): void {
     this.audio.playPostureBreak();
     this.cameras.main.shake(220, 0.015);
-    this.showBanner('⚡ 架勢崩潰 (STAGGERED)！快用 [Q] 切換重武器處決 (1.8x 暴擊)！', true, 3.2);
+    const bx = this.boss ? this.boss.root.x : this.scale.width / 2;
+    const by = this.boss ? this.boss.root.y : this.scale.height * 0.36;
+    this.spawnComicSfx(bx + 195, by - 45, 'バキィィン!!', '#facc15', 11, 38);
+    this.showBanner('⚡ 架勢崩潰！快切重武器處決 (1.8x)！', true, 2.4);
   }
 
   private updateMinions(dt: number): void {
@@ -1723,6 +1734,48 @@ export class BattleScene extends Phaser.Scene {
       .setDepth(38);
 
     this.tweens.add({ targets: txt, y: y - 42, alpha: 0, duration: 750, onComplete: () => txt.destroy() });
+  }
+
+  /**
+   * 產生 JoJo 風日漫誇張片假名擬聲詞特效（固定於側邊空白處彈出，不遮擋中央瞄準區）
+   */
+  private spawnComicSfx(x: number, y: number, sfx: string, color: string, angleDeg = -10, sizePx = 34): void {
+    const clampedX = Phaser.Math.Clamp(x, 95, this.scale.width - 95);
+    const clampedY = Phaser.Math.Clamp(y, 90, this.scale.height - 150);
+    const txt = this.add
+      .text(clampedX, clampedY, sfx, {
+        fontFamily: '"Yu Gothic UI", "Meiryo", "Microsoft JhengHei", sans-serif',
+        fontSize: `${sizePx}px`,
+        fontStyle: 'bold italic',
+        color,
+        stroke: '#09090b',
+        strokeThickness: 8,
+        shadow: { offsetX: 3, offsetY: 4, color: '#000000', blur: 0, fill: true },
+      })
+      .setOrigin(0.5)
+      .setAngle(angleDeg)
+      .setScale(0.35)
+      .setDepth(37);
+
+    this.tweens.add({
+      targets: txt,
+      scale: 1.15,
+      y: clampedY - 12,
+      duration: 140,
+      ease: 'Back.easeOut',
+      onComplete: () => {
+        this.tweens.add({
+          targets: txt,
+          scale: 1.0,
+          y: clampedY - 36,
+          x: clampedX + (Math.random() - 0.5) * 8,
+          alpha: 0,
+          duration: 850,
+          delay: 180,
+          onComplete: () => txt.destroy(),
+        });
+      },
+    });
   }
 
   private showBanner(msg: string, isStagger: boolean, sec: number): void {
