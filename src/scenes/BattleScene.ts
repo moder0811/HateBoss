@@ -438,7 +438,7 @@ export class BattleScene extends Phaser.Scene {
 
     const spawnBoss = (faceKey: string | null) => {
       if (token !== this.battleToken || !this.started) return;
-      this.boss = new BossEntity(this, width / 2, height * 0.36, persona, faceKey, {
+      this.boss = new BossEntity(this, width / 2, height * 0.32, persona, faceKey, {
         onFireMissiles: (ox, oy) => this.spawnMissileSalvo(ox, oy),
         onFireMagic: (ox, oy, drainSp) => this.spawnMagicOrb(ox, oy, drainSp),
         onFireHeavyPierce: (ox, oy) => this.spawnHeavyPierce(ox, oy),
@@ -463,6 +463,9 @@ export class BattleScene extends Phaser.Scene {
           if (this.playerHp <= 0) this.finishBattle(false);
         },
       });
+      const depthScale = this.computeBossDepthScale(height);
+      this.boss.setBaseScale(depthScale);
+      this.boss.root.setScale(depthScale);
       this.syncHud();
     };
 
@@ -1384,8 +1387,9 @@ export class BattleScene extends Phaser.Scene {
       }
     }
 
+    const bScale = this.boss.root.scale;
     for (const part of this.boss.parts) {
-      if (!part.destroyed && Phaser.Math.Distance.Between(hx, hy, part.worldX, part.worldY) <= part.radius) {
+      if (!part.destroyed && Phaser.Math.Distance.Between(hx, hy, part.worldX, part.worldY) <= part.radius * bScale) {
         const dmg = Math.round(w.damage * w.armorMult);
         const destroyedNow = this.boss.damagePart(part, dmg);
         this.totalDamage += dmg;
@@ -1429,8 +1433,8 @@ export class BattleScene extends Phaser.Scene {
 
     if (
       this.boss.hp > 0 &&
-      Math.abs(hx - this.boss.root.x) <= 56 &&
-      Math.abs(hy - this.boss.root.y) <= 98
+      Math.abs(hx - this.boss.root.x) <= 56 * bScale &&
+      Math.abs(hy - this.boss.root.y) <= 98 * bScale
     ) {
       const isStaggered = this.boss.aiState === 'STAGGERED';
       const baseDmg = isStaggered ? Math.round(w.damage * w.staggerMult) : w.damage;
@@ -1825,6 +1829,10 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
+  private computeBossDepthScale(height: number): number {
+    return Phaser.Math.Clamp((height * 0.35) / 250, 0.58, 1.08);
+  }
+
   private handleViewportResize(width: number, height: number): void {
     if (width <= 0 || height <= 0) return;
     this.cameras.main.setViewport(0, 0, width, height);
@@ -1848,7 +1856,8 @@ export class BattleScene extends Phaser.Scene {
     if (this.boss) {
       const margin = Math.min(200, width * 0.22);
       this.boss.root.x = Phaser.Math.Clamp(this.boss.root.x, margin, width - margin);
-      this.boss.root.y = height * 0.36;
+      this.boss.root.y = height * 0.32;
+      this.boss.setBaseScale(this.computeBossDepthScale(height));
     }
   }
 

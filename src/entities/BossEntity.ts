@@ -78,6 +78,7 @@ export class BossEntity {
   private hitTilt = 0;
   private phase2Triggered = false;
   private smokeTimer = 0;
+  private baseScale = 1.0;
 
   private readonly scene: Phaser.Scene;
   private readonly callbacks: BossAttackCallbacks;
@@ -241,6 +242,10 @@ export class BossEntity {
     };
   }
 
+  public setBaseScale(scale: number): void {
+    this.baseScale = scale;
+  }
+
   public setSpeech(text: string, duration = 2.6): void {
     this.speechText.setText(text);
     const w = Math.max(115, this.speechText.width + 24);
@@ -259,6 +264,9 @@ export class BossEntity {
   public update(dt: number, timeSec: number, playerCoverDuration: number, minX: number, maxX: number): void {
     if (this.aiState === 'DEFEATED') return;
 
+    const targetDepthScale = this.baseScale * (this.aiState === 'WINDUP_HEAVY_PIERCE' ? 1.14 : 1.0);
+    this.root.setScale(Phaser.Math.Linear(this.root.scale, targetDepthScale, Math.min(1, dt * 6)));
+
     this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
     this.hitTilt = Phaser.Math.Linear(this.hitTilt, 0, Math.min(1, dt * 10));
     this.bodySprite.alpha = this.hitFlashTimer > 0 ? 0.68 : 1;
@@ -270,10 +278,11 @@ export class BossEntity {
 
     this.drawCapeAndAura(timeSec);
 
-    // 部位旋轉與損毀冒煙
+    // 部位旋轉與損毀冒煙（依 root.scale 同步更新世界座標）
+    const rScale = this.root.scale;
     for (const part of this.parts) {
-      part.worldX = this.root.x + part.container.x;
-      part.worldY = this.root.y + part.container.y;
+      part.worldX = this.root.x + part.container.x * rScale;
+      part.worldY = this.root.y + part.container.y * rScale;
       part.glowRing.clear();
 
       if (part.id === 'rightPart' && !part.destroyed) {
