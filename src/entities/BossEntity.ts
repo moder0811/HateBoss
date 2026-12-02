@@ -111,7 +111,7 @@ export class BossEntity {
     this.capeGraphics = scene.add.graphics();
     this.root.add([this.auraGraphics, this.capeGraphics]);
 
-    // 雙腳／機械或異形步行關節（清楚站在戰場地面上）
+    // 雙腳／機械或異形步行關節（若為全身完整立繪則隱藏合成四肢，避免重複手腳）
     this.leftLeg = this.createArticulatedLeg(-28, 72, true);
     this.rightLeg = this.createArticulatedLeg(28, 72, false);
     this.root.add([this.leftLeg, this.rightLeg]);
@@ -120,7 +120,14 @@ export class BossEntity {
     this.rightArm = this.createArticulatedArm(54, -6, false);
     this.root.add([this.leftArm, this.rightArm]);
 
-    // 本體＋自訂或預設頭型貼合（放大比例強化壓迫感）
+    if (persona.hasFullBodyArt) {
+      this.leftLeg.setVisible(false);
+      this.rightLeg.setVisible(false);
+      this.leftArm.setVisible(false);
+      this.rightArm.setVisible(false);
+    }
+
+    // 本體＋自訂或預設頭型貼合
     this.bodyContainer = scene.add.container(0, 0);
     this.bodySprite = scene.add.image(0, -4, persona.bodyTexture);
     const targetHeight = 250;
@@ -129,8 +136,9 @@ export class BossEntity {
     this.bodyContainer.add(this.bodySprite);
 
     if (faceTextureKey && scene.textures.exists(faceTextureKey)) {
-      this.faceOverlay = scene.add.image(0, -72, faceTextureKey);
-      const faceSize = 62;
+      const faceY = persona.hasFullBodyArt ? -96 : -72;
+      const faceSize = persona.hasFullBodyArt ? 44 : 62;
+      this.faceOverlay = scene.add.image(0, faceY, faceTextureKey);
       this.faceOverlay.setDisplaySize(faceSize, faceSize);
       this.bodyContainer.add(this.faceOverlay);
     }
@@ -507,6 +515,18 @@ export class BossEntity {
     // 小報告同事專屬：瞬移分身干擾
     if (this.persona.specialMechanic === 'colleagueDecoy' && Math.random() < 0.38) {
       this.callbacks.onSpawnDecoy(this.root.x + (Math.random() < 0.5 ? -180 : 180), this.root.y + 10);
+    }
+
+    // 藍營戰將專屬：剪綵閃光連發（新聞稿＋飛彈齊發）
+    if (this.persona.specialMechanic === 'blueCampaign' && rightAlive && Math.random() < 0.34) {
+      this.setSpeech('政見藍圖全開！(連發壓制)', 2.2);
+      this.callbacks.onFireMagic(this.parts[1].worldX, this.parts[1].worldY, false);
+    }
+
+    // 綠營戰將專屬：街頭大聲公音波連彈
+    if (this.persona.specialMechanic === 'greenRally' && leftAlive && Math.random() < 0.34) {
+      this.setSpeech('現場大聲公全開！(音波連彈)', 2.2);
+      this.callbacks.onFireMagic(this.parts[0].worldX, this.parts[0].worldY, false);
     }
 
     if (playerCoverDuration > 2.8 && Math.random() < 0.7) {

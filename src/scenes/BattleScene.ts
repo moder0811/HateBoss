@@ -156,6 +156,8 @@ export class BattleScene extends Phaser.Scene {
     this.load.image('boss_hr', 'assets/boss_hr_body.png');
     this.load.image('boss_colleague', 'assets/boss_colleague_body.png');
     this.load.image('boss_girlfriend', 'assets/boss_girlfriend_body.png');
+    this.load.image('boss_blue_camp', 'assets/boss_blue_camp.png');
+    this.load.image('boss_green_camp', 'assets/boss_green_camp.png');
     this.load.image('minion_boss', 'assets/minion_boss.png');
     this.load.image('minion_ceo', 'assets/minion_ceo.png');
     this.load.image('minion_hr', 'assets/minion_hr.png');
@@ -333,10 +335,21 @@ export class BattleScene extends Phaser.Scene {
       ctx.fillRect(0, 0, 180, 180);
 
       // 髮型
-      ctx.fillStyle = personaId === 'ceo' ? '#52525b' : personaId === 'hr' ? '#4c0519' : '#be185d';
-      ctx.beginPath();
-      ctx.arc(cx, 54, 78, Math.PI, 0);
-      ctx.fill();
+      // 髮型（含綠營爆炸頭與藍營俐落旁分）
+      if (personaId === 'green_camp') {
+        ctx.fillStyle = '#09090b';
+        ctx.beginPath();
+        ctx.arc(cx, 44, 62, 0, Math.PI * 2);
+        ctx.arc(46, 56, 30, 0, Math.PI * 2);
+        ctx.arc(134, 56, 30, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle =
+          personaId === 'ceo' ? '#52525b' : personaId === 'hr' ? '#4c0519' : personaId === 'blue_camp' ? '#0f172a' : '#be185d';
+        ctx.beginPath();
+        ctx.arc(cx, 54, 78, Math.PI, 0);
+        ctx.fill();
+      }
 
       // 眉毛＋犀利雙眼
       ctx.strokeStyle = '#18181b';
@@ -354,14 +367,14 @@ export class BattleScene extends Phaser.Scene {
       ctx.arc(118, 86, 8, 0, Math.PI * 2);
       ctx.fill();
 
-      // CEO 金色單片眼鏡 / HR 方框眼鏡
+      // CEO 金色單片眼鏡 / HR 或綠營方框眼鏡
       if (personaId === 'ceo') {
         ctx.strokeStyle = '#eab308';
         ctx.lineWidth = 4;
         ctx.beginPath();
         ctx.arc(118, 86, 19, 0, Math.PI * 2);
         ctx.stroke();
-      } else if (personaId === 'hr') {
+      } else if (personaId === 'hr' || personaId === 'green_camp') {
         ctx.strokeStyle = '#09090b';
         ctx.lineWidth = 3.5;
         ctx.strokeRect(42, 72, 38, 26);
@@ -482,19 +495,23 @@ export class BattleScene extends Phaser.Scene {
       this.syncHud();
     };
 
-    const faceSourceUrl = this.customFaceDataUrl || this.createPresetFacePreviewUrl(this.selectedPersonaId);
-    if (this.activeFaceKey && this.textures.exists(this.activeFaceKey)) {
-      this.textures.remove(this.activeFaceKey);
+    if (persona.hasFullBodyArt && !this.customFaceDataUrl) {
+      spawnBoss(null);
+    } else {
+      const faceSourceUrl = this.customFaceDataUrl || this.createPresetFacePreviewUrl(this.selectedPersonaId);
+      if (this.activeFaceKey && this.textures.exists(this.activeFaceKey)) {
+        this.textures.remove(this.activeFaceKey);
+      }
+      const faceKey = `boss_face_${Date.now()}`;
+      this.activeFaceKey = faceKey;
+      const img = new Image();
+      img.onload = () => {
+        if (token !== this.battleToken) return;
+        this.textures.addImage(faceKey, img);
+        spawnBoss(faceKey);
+      };
+      img.src = faceSourceUrl;
     }
-    const faceKey = `boss_face_${Date.now()}`;
-    this.activeFaceKey = faceKey;
-    const img = new Image();
-    img.onload = () => {
-      if (token !== this.battleToken) return;
-      this.textures.addImage(faceKey, img);
-      spawnBoss(faceKey);
-    };
-    img.src = faceSourceUrl;
 
     document.getElementById('titleModal')?.classList.add('hidden');
     document.getElementById('resultModal')?.classList.add('hidden');

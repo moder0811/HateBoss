@@ -1,4 +1,4 @@
-export type PersonaId = 'boss' | 'ceo' | 'hr' | 'colleague' | 'girlfriend';
+export type PersonaId = 'boss' | 'ceo' | 'hr' | 'colleague' | 'girlfriend' | 'blue_camp' | 'green_camp';
 
 export interface PersonaDef {
   id: PersonaId;
@@ -8,11 +8,19 @@ export interface PersonaDef {
   bodyTexture: string;
   minionTexture: string;
   bgTexture: string;
+  hasFullBodyArt?: boolean;
   capeColor: number;
   accentColor: number;
   leftPartName: string;
   rightPartName: string;
-  specialMechanic: 'heavyPierce' | 'ceoVaultHeal' | 'hrSealSp' | 'colleagueDecoy' | 'girlfriendReflect';
+  specialMechanic:
+    | 'heavyPierce'
+    | 'ceoVaultHeal'
+    | 'hrSealSp'
+    | 'colleagueDecoy'
+    | 'girlfriendReflect'
+    | 'blueCampaign'
+    | 'greenRally';
   quotes: string[];
   hitQuotes: string[];
 }
@@ -97,5 +105,39 @@ export const PERSONAS: Record<PersonaId, PersonaDef> = {
     specialMechanic: 'girlfriendReflect',
     quotes: ['隨便你啊!', '我沒生氣!', '不愛我了嗎!', '自己想錯在哪!'],
     hitQuotes: ['你居然敢兇我?!', '別人的男友都...', '我再也不理你了!'],
+  },
+  blue_camp: {
+    id: 'blue_camp',
+    title: '藍營戰將',
+    defaultName: '藍營戰將 / 市政菁英',
+    maxHp: 2450,
+    bodyTexture: 'boss_blue_camp',
+    minionTexture: 'minion_ceo',
+    bgTexture: 'bg_ceo',
+    hasFullBodyArt: true,
+    capeColor: 0x1e3a8a,
+    accentColor: 0x3b82f6,
+    leftPartName: '政見擴音器',
+    rightPartName: '剪綵金剪刀',
+    specialMechanic: 'blueCampaign',
+    quotes: ['這項建設早就規劃好了!', '請看我的政見白皮書!', '數據會說話好嗎!', '剪綵儀式三分鐘後開始!'],
+    hitQuotes: ['這一定是斷章取義!', '我的團隊會發新聞稿澄清!', '別打壞我的西裝!'],
+  },
+  green_camp: {
+    id: 'green_camp',
+    title: '綠營戰將',
+    defaultName: '綠營戰將 / 爆炸頭辯士',
+    maxHp: 2450,
+    bodyTexture: 'boss_green_camp',
+    minionTexture: 'minion_colleague',
+    bgTexture: 'bg_colleague',
+    hasFullBodyArt: true,
+    capeColor: 0x064e3b,
+    accentColor: 0x10b981,
+    leftPartName: '街頭大聲公',
+    rightPartName: '動員應援旗',
+    specialMechanic: 'greenRally',
+    quotes: ['現場直播講清楚!', '大家站出來聽我說!', '麥克風幫我開大聲一點!', '這題我們直接對決!'],
+    hitQuotes: ['別想打斷我的演講!', '支持者都在看著呢!', '爆炸頭不能亂摸!'],
   },
 };
