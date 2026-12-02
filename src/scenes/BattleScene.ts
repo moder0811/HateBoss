@@ -128,12 +128,19 @@ export class BattleScene extends Phaser.Scene {
   private coverBreakTimer = 0;
   private battleToken = 0;
   private activeFaceKey: string | null = null;
+  private domBound = false;
+  private sceneReady = false;
+  private pendingBossName: string | null = null;
 
   constructor() {
     super({ key: 'BattleScene' });
   }
 
   public preload(): void {
+    // 立即初始化首頁頭像與按鈕事件，避免等 20 張戰場貼圖下載完才顯示首頁互動
+    this.bindDomControls();
+    this.updateFacePreview();
+
     this.load.image('bg_battlefield', 'assets/bg_battlefield.jpg');
     this.load.image('boss_mecha', 'assets/boss_mecha_body.png');
     this.load.image('boss_ceo', 'assets/boss_ceo_body.png');
@@ -193,11 +200,12 @@ export class BattleScene extends Phaser.Scene {
     this.bindInputs();
     this.bindDomControls();
     this.updateFacePreview();
+    this.sceneReady = true;
 
-    const titleModal = document.getElementById('titleModal');
-    if (titleModal) {
-      titleModal.style.backgroundImage =
-        "linear-gradient(180deg, rgba(9, 9, 11, 0.72), rgba(9, 9, 11, 0.9)), url('assets/bg_scifi_title.jpg')";
+    const deployBtn = document.getElementById('deployBtn') as HTMLButtonElement | null;
+    if (deployBtn) {
+      deployBtn.disabled = false;
+      deployBtn.textContent = '拔槍開戰 / DEPLOY';
     }
 
     document.addEventListener('visibilitychange', () => {
@@ -205,6 +213,12 @@ export class BattleScene extends Phaser.Scene {
         this.togglePause(true);
       }
     });
+
+    if (this.pendingBossName !== null) {
+      const name = this.pendingBossName;
+      this.pendingBossName = null;
+      this.startBattle(name);
+    }
   }
 
   /**
@@ -614,6 +628,9 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private bindDomControls(): void {
+    if (this.domBound) return;
+    this.domBound = true;
+
     document.querySelectorAll('.persona-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('.persona-btn').forEach((b) => b.classList.remove('active'));
@@ -664,6 +681,15 @@ export class BattleScene extends Phaser.Scene {
     document.getElementById('wheelToggleBtn')?.addEventListener('click', () => this.toggleWeaponWheel());
     document.getElementById('deployBtn')?.addEventListener('click', () => {
       const val = (document.getElementById('bossInput') as HTMLInputElement | null)?.value ?? '';
+      if (!this.sceneReady) {
+        this.pendingBossName = val;
+        const deployBtn = document.getElementById('deployBtn') as HTMLButtonElement | null;
+        if (deployBtn) {
+          deployBtn.disabled = true;
+          deployBtn.textContent = '資源載入中...';
+        }
+        return;
+      }
       this.startBattle(val);
     });
     document.getElementById('retryBtn')?.addEventListener('click', () => {
