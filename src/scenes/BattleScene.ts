@@ -186,11 +186,6 @@ export class BattleScene extends Phaser.Scene {
     this.load.image('fp_shotgun', 'assets/generated/fp_shotgun.png');
     this.load.image('part_missile_pod', 'assets/generated/part_missile_pod.png');
     this.load.image('part_arcane_core', 'assets/generated/part_arcane_core.png');
-    this.load.spritesheet('boss_mecha_pixel', 'assets/generated/boss_mecha_pixel.png', {
-      frameWidth: 128,
-      frameHeight: 128,
-    });
-    this.load.json('boss_mecha_pixel_meta', 'assets/generated/boss_mecha_pixel.json');
   }
 
   public create(): void {
