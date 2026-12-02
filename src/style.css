@@ -27,6 +27,11 @@ html, body {
 #gameContainer {
   width: 100%;
   height: 100%;
+  touch-action: none;
+}
+
+#gameContainer canvas {
+  touch-action: none;
 }
 
 .hidden {
@@ -638,6 +643,101 @@ html, body {
 .result-actions .secondary-btn {
   min-width: 110px;
   font-size: 14px;
+}
+
+@media (max-width: 768px) {
+  .top-hud {
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    gap: 6px;
+  }
+
+  .boss-panel {
+    width: calc(100% - 86px);
+    padding: 7px 10px;
+  }
+
+  .boss-header {
+    font-size: 12px;
+    gap: 6px;
+  }
+
+  .icon-btn {
+    width: 34px;
+    height: 34px;
+  }
+
+  .bottom-hud {
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .player-bars {
+    order: 2;
+    width: 100%;
+    flex-direction: row;
+    padding: 6px 10px;
+    gap: 10px;
+  }
+
+  .player-bars .bar-item {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .bar-meta {
+    font-size: 10px;
+  }
+
+  .weapon-dock {
+    order: 1;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .wheel-pill-btn {
+    padding: 7px 10px;
+    font-size: 12px;
+    gap: 5px;
+    white-space: nowrap;
+  }
+
+  .wheel-pill-btn small {
+    display: none;
+  }
+
+  .ammo-readout {
+    padding: 4px 8px;
+    gap: 6px;
+    white-space: nowrap;
+  }
+
+  .cover-badge {
+    font-size: 10.5px;
+  }
+
+  .ammo-text {
+    font-size: 12px;
+  }
+
+  .action-buttons {
+    order: 1;
+    gap: 5px;
+    margin-left: auto;
+  }
+
+  .tac-btn {
+    padding: 8px 9px;
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
 }
 
 @media (max-width: 600px) {

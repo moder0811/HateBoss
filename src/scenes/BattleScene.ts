@@ -583,8 +583,10 @@ export class BattleScene extends Phaser.Scene {
 
   private bindInputs(): void {
     this.input.mouse?.disableContextMenu();
+    this.input.addPointer(1);
 
     this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
+      if (!this.started || this.paused || this.wheelOpen) return;
       this.aimX = pointer.x;
       this.aimY = pointer.y;
     });
@@ -604,6 +606,14 @@ export class BattleScene extends Phaser.Scene {
     });
 
     this.input.on('pointerup', () => {
+      this.pointerDown = false;
+    });
+
+    this.input.on('pointerupoutside', () => {
+      this.pointerDown = false;
+    });
+
+    this.input.on('pointercancel', () => {
       this.pointerDown = false;
     });
 
