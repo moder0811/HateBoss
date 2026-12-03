@@ -20,6 +20,24 @@ import { getGbUi, refreshHud, settlementText, showFightHud, showPanelText, type 
 import { drawChargeRing, drawLantern, lanternPath, lanternRadius, type Burst, type Orb } from '../ghostBride/lanternFx';
 import { Sfx } from '../ghostBride/sfx';
 import { loadSave, recordBattleRewards } from '../data/saveStore';
+import {
+  drawElementalBursts,
+  drawFlyingTalismans,
+  TALISMAN_SPECS,
+  type ElementalBurst,
+  type FlyingTalisman,
+  type TalismanElement,
+} from '../ghostBride/talismanFx';
+import {
+  advanceGestureAt,
+  createIdleGestureState,
+  drawBulletTimeGesture,
+  drawUltimateExplosion,
+  startBulletTimeGesture,
+  ULTIMATE_REGISTRY,
+  type UltimateExplosionFx,
+  type UltimateId,
+} from '../ghostBride/ultimates';
 
 type Mode = 'title' | 'fight' | 'pause' | 'win' | 'loss';
 
@@ -118,6 +136,15 @@ export class GhostBrideScene extends Phaser.Scene {
   private music = new BattleMusic();
   private sfx = new Sfx();
   private boundCleanup: Array<() => void> = [];
+  private spirit = 40;
+  private activeElement: 'fire' | 'thunder' | 'wind' = 'fire';
+  private selectedUltId: UltimateId = 'five_elements_star';
+  private gesture = createIdleGestureState();
+  private gestureLabels: Phaser.GameObjects.Text[] = [];
+  private flyingTalismans: FlyingTalisman[] = [];
+  private elementalBursts: ElementalBurst[] = [];
+  private ultExplosion?: UltimateExplosionFx;
+  private defeatAnimating = false;
 
   constructor() {
     super({ key: 'GhostBrideScene' });
@@ -181,6 +208,12 @@ export class GhostBrideScene extends Phaser.Scene {
       fontFamily: 'Microsoft JhengHei, sans-serif', fontSize: '29px', fontStyle: 'bold',
       color: '#ffe0a2', stroke: '#251318', strokeThickness: 6,
     }).setDepth(3).setOrigin(0.5).setVisible(false);
+    this.gestureLabels = Array.from({ length: 5 }, () =>
+      this.add.text(0, 0, '', {
+        fontFamily: 'Microsoft JhengHei, sans-serif', fontSize: '20px', fontStyle: 'bold',
+        color: '#ffffff', stroke: '#09090b', strokeThickness: 4,
+      }).setDepth(7).setOrigin(0.5).setVisible(false),
+    );
 
     this.flames = Array.from({ length: 42 }, (_, i) => ({
       x: (i * 149 + 67) % W, y: 180 + (i * 97) % 490, phase: i * 1.7,
@@ -231,7 +264,15 @@ export class GhostBrideScene extends Phaser.Scene {
         this.syncButtons();
       },
       pause: () => { if (this.mode === 'fight') this.pause(); },
+      cycleElement: () => this.cycleElement(),
+      triggerUlt: () => this.tryStartUltimate(),
     });
+
+    this.input.keyboard?.on('keydown-ONE', () => this.setElement('fire'));
+    this.input.keyboard?.on('keydown-TWO', () => this.setElement('thunder'));
+    this.input.keyboard?.on('keydown-THREE', () => this.setElement('wind'));
+    this.input.keyboard?.on('keydown-Q', () => this.cycleElement());
+    this.input.keyboard?.on('keydown-E', () => this.tryStartUltimate());
 
     const onBlur = () => { if (this.mode === 'fight') this.pause(); };
     window.addEventListener('blur', onBlur);
@@ -286,9 +327,22 @@ export class GhostBrideScene extends Phaser.Scene {
   private bindMouse(): void {
     const phaserInput = this.input;
     phaserInput.mouse?.disableContextMenu();
-    phaserInput.on('pointermove', (p: Phaser.Input.Pointer) => { if (!p.wasTouch) this.readPointer(p); });
+    phaserInput.on('pointermove', (p: Phaser.Input.Pointer) => {
+      if (this.gesture.active) {
+        const wp = this.cameras.main.getWorldPoint(p.x, p.y);
+        this.handleGestureStroke(wp.x, wp.y);
+        return;
+      }
+      if (!p.wasTouch) this.readPointer(p);
+    });
     phaserInput.on('pointerdown', (p: Phaser.Input.Pointer) => {
-      if (this.mode !== 'fight' || p.wasTouch) return;
+      if (this.mode !== 'fight') return;
+      if (this.gesture.active) {
+        const wp = this.cameras.main.getWorldPoint(p.x, p.y);
+        this.handleGestureStroke(wp.x, wp.y);
+        return;
+      }
+      if (p.wasTouch) return;
       if (p.button === 1) { this.pause(); return; }
       this.readPointer(p);
       this.updateButtons(p.buttons);
@@ -333,6 +387,15 @@ export class GhostBrideScene extends Phaser.Scene {
   }
 
   private start() {
+    this.spirit = 40;
+    this.activeElement = 'fire';
+    this.gesture = createIdleGestureState();
+    this.gestureLabels.forEach((lbl) => lbl.setVisible(false));
+    this.flyingTalismans = [];
+    this.elementalBursts = [];
+    this.ultExplosion = undefined;
+    this.defeatAnimating = false;
+    this.bossSprite.setAlpha(1);
     this.boss = createEnemy();
     this.script = createScript();
     this.stats = freshStats();
@@ -548,18 +611,119 @@ export class GhostBrideScene extends Phaser.Scene {
     return this.hitsBride(x, y) ? 'body' : 'none';
   }
 
+  private setElement(el: 'fire' | 'thunder' | 'wind') {
+    if (this.mode !== 'fight' || this.activeElement === el) return;
+    this.activeElement = el;
+    const spec = TALISMAN_SPECS[el];
+    this.showAccent(`切換${spec.label}`);
+    this.sfx.play('wardRecharge');
+  }
+
+  private cycleElement() {
+    const order: Array<'fire' | 'thunder' | 'wind'> = ['fire', 'thunder', 'wind'];
+    const idx = order.indexOf(this.activeElement);
+    this.setElement(order[(idx + 1) % order.length]);
+  }
+
+  private tryStartUltimate() {
+    if (this.mode !== 'fight' || this.gesture.active || this.defeatAnimating) return;
+    const def = ULTIMATE_REGISTRY[this.selectedUltId];
+    if (this.spirit < def.spiritCost) {
+      this.showAccent(`咒力不足 ${def.spiritCost}`);
+      return;
+    }
+    this.controls.reset();
+    startBulletTimeGesture(this.gesture, this.selectedUltId, this.realMs);
+    this.input.setDefaultCursor('crosshair');
+    this.showAccent('子彈時間・一筆連陣!');
+    this.sfx.play('phaseTurn');
+  }
+
+  private handleGestureStroke(x: number, y: number) {
+    const res = advanceGestureAt(this.gesture, x, y);
+    if (res === 'hit') {
+      this.sfx.play('bellHit', 1 + this.gesture.connectedCount * 0.14);
+      this.spark(x, y, gold, 180);
+    } else if (res === 'complete') {
+      this.resolveUltimate(true);
+    }
+  }
+
+  private resolveUltimate(fullPower: boolean) {
+    if (!this.gesture.active) return;
+    const def = ULTIMATE_REGISTRY[this.gesture.ultId];
+    const connected = this.gesture.connectedCount;
+    this.gesture.active = false;
+    this.gestureLabels.forEach((lbl) => lbl.setVisible(false));
+    this.input.setDefaultCursor('none');
+
+    if (fullPower) {
+      this.spirit = Math.max(0, this.spirit - def.spiritCost);
+      this.ultExplosion = { born: this.timeMs, duration: 760, fullPower: true };
+      this.boss.hp = Math.max(0, this.boss.hp - def.fullDamage);
+      this.totalDamage += def.fullDamage;
+      this.feedback.number(650, 290, def.fullDamage, 'core', this.timeMs);
+      this.spawnComicSfx(650, 220, `${def.name}!!`, '#facc15', -5, 42);
+      // 強制打斷鬼新娘當前招式並直接破除紅蓋頭（若還在蓋頭狀態）
+      if (this.script.move === 'charge' || this.script.move === 'bell' || this.script.move === 'ribbon') {
+        cancelMove(this.script, this.timeMs, scriptTiming.interruptRecoveryMs);
+        this.stats.interrupts++;
+      }
+      if (this.boss.seal > 0) {
+        this.boss.seal = 0;
+        this.sealBroken();
+      } else {
+        this.boss.coreUntil = Math.max(this.boss.coreUntil, this.timeMs + 2800);
+      }
+      this.recoilUntil = this.timeMs + 600;
+      this.triggerBrideMotion(-0.85);
+      this.shake('unveil');
+      this.sfx.play('chargeBurst');
+    } else if (connected >= 3) {
+      this.spirit = Math.max(0, this.spirit - Math.round(def.spiritCost * 0.5));
+      this.ultExplosion = { born: this.timeMs, duration: 480, fullPower: false };
+      this.boss.hp = Math.max(0, this.boss.hp - def.partialDamage);
+      this.totalDamage += def.partialDamage;
+      this.feedback.number(650, 310, def.partialDamage, 'boss', this.timeMs);
+      this.spawnComicSfx(650, 240, '三才震擊!', '#38bdf8', -6, 34);
+      this.shake('interrupt');
+      this.sfx.play('interrupt');
+    } else {
+      this.showAccent('結印中斷');
+      this.sfx.play('blocked');
+    }
+  }
+
   private fire() {
-    this.nextShot = this.realMs + tuning.shotInterval;
+    const chosenSpec = TALISMAN_SPECS[this.activeElement];
+    const element: TalismanElement = this.spirit >= chosenSpec.spiritCost ? this.activeElement : 'basic';
+    const spec = TALISMAN_SPECS[element];
+    if (spec.spiritCost > 0) this.spirit = Math.max(0, this.spirit - spec.spiritCost);
+
+    this.nextShot = this.realMs + spec.cooldownMs;
     const { x, y } = this.aim;
     const from = this.throwOrigin(1);
     this.shotTrail = { x, y, fromX: from.x, fromY: from.y, until: this.timeMs + 106 };
+    this.flyingTalismans.push({
+      fromX: from.x,
+      fromY: from.y,
+      toX: x,
+      toY: y,
+      born: this.timeMs,
+      duration: element === 'wind' ? 115 : 145,
+      element,
+      spinSign: Math.random() > 0.5 ? 1 : -1,
+    });
+    this.elementalBursts.push({ x, y, born: this.timeMs + 75, duration: 240, element });
 
-    // 紙蝶干擾目標（命中回充 +12 護身符能量）
+    // 紙蝶干擾目標（風符微幅吸附擴大判定，命中回充護身符 + 咒力）
+    const bfRadius = element === 'wind' ? 42 : 28;
     for (let i = this.butterflies.length - 1; i >= 0; i--) {
       const bf = this.butterflies[i];
-      if (inEllipse(x, y, bf.x, bf.y, 28, 28)) {
+      if (inEllipse(x, y, bf.x, bf.y, bfRadius, bfRadius)) {
         this.butterflies.splice(i, 1);
         this.ward.energy = Math.min(32, this.ward.energy + 12);
+        this.spirit = Math.min(100, this.spirit + 8);
         this.spark(x, y, teal, 200);
         this.feedback.number(x, y, 12, 'ward', this.timeMs);
         this.sfx.play('wardRecharge');
@@ -573,7 +737,7 @@ export class GhostBrideScene extends Phaser.Scene {
 
     if (target === 'ribbon') {
       this.ribbonHits++;
-      this.spark(x, y, teal, 160);
+      this.spark(x, y, spec.color, 160);
       this.sfx.play('ribbonHit', (430 + 150 * this.ribbonHits) / 430);
       if (this.ribbonHits >= 2) {
         cancelMove(this.script, this.timeMs, scriptTiming.ribbonKnockbackRecoveryMs);
@@ -585,10 +749,10 @@ export class GhostBrideScene extends Phaser.Scene {
       }
     } else if (target === 'bell') {
       const bell = this.bellPoint(this.chargePoseTime());
-      this.bellHits++;
+      this.bellHits += spec.breakHits;
       if (this.bellHits >= this.breakHits) this.stopCast(bell.x, bell.y);
       else {
-        this.spark(bell.x, bell.y, gold, 175);
+        this.spark(bell.x, bell.y, spec.color, 175);
         this.sfx.play('bellHit', (650 + this.bellHits * 86) / 650);
       }
     } else if (target === 'blocked') {
@@ -610,24 +774,29 @@ export class GhostBrideScene extends Phaser.Scene {
       } else {
         this.lanternBurst = { x: this.orb.x, y: this.orb.y, at: this.timeMs };
         this.orb = undefined;
-        this.spark(x, y, gold, 235);
+        this.spirit = Math.min(100, this.spirit + 8);
+        this.spark(x, y, spec.color, 235);
         this.sfx.play('lanternBreak');
       }
     } else if (target === 'veil') {
       const previousSeal = this.boss.seal;
       shootEnemy(this.boss, 'seal', this.timeMs);
+      if (element === 'fire' && this.boss.seal > 0) shootEnemy(this.boss, 'seal', this.timeMs);
       this.feedback.number(x, y, previousSeal - this.boss.seal, 'veil', this.timeMs);
       if (this.boss.seal === 0) this.sealBroken();
-      else this.spark(x, y, gold);
+      else this.spark(x, y, spec.color);
     } else if (target === 'core' || target === 'body') {
-      const damage = shootEnemy(this.boss, target, this.timeMs);
+      const rawDamage = shootEnemy(this.boss, target, this.timeMs);
+      const bonus = element === 'basic' ? Math.round(rawDamage * 0.72) - rawDamage : 0;
+      const damage = Math.max(0, rawDamage + bonus);
+      if (bonus < 0) this.boss.hp = Math.min(tuning.maxBossHp, this.boss.hp - bonus);
       if (damage > 0) {
         this.totalDamage += damage;
         this.feedback.number(x, y, damage, target === 'core' ? 'core' : 'boss', this.timeMs);
         if (target === 'body') this.reactToAim(x, y);
         else this.soulHitAt = this.timeMs;
       }
-      this.spark(x, y, target === 'core' ? teal : gold);
+      this.spark(x, y, target === 'core' ? teal : spec.color);
       this.sfx.play(target === 'core' ? 'coreHit' : 'bossHit');
     } else {
       this.feedback.scenery(x, y, this.timeMs);
@@ -725,9 +894,11 @@ export class GhostBrideScene extends Phaser.Scene {
       if (source === 'ribbon') this.ribbonExit = undefined;
       if (source === 'charge') this.chargeBurstAt = -10000;
       this.stats.guards++;
+      const gain = perfect ? 22 : 10;
+      this.spirit = Math.min(100, this.spirit + gain);
       if (perfect) {
         this.stats.perfectGuards++;
-        this.spawnComicSfx(x - 60, y - 40, 'メメタァ!!', '#82f9d1', -12, 34);
+        this.spawnComicSfx(x - 60, y - 40, 'メメタァ!! 咒力+22', '#82f9d1', -12, 30);
       }
       this.showAccent(perfect ? '鏘！精準格擋' : '鏘！');
       this.sfx.play(perfect ? 'perfectGuard' : 'guard');
@@ -844,16 +1015,33 @@ export class GhostBrideScene extends Phaser.Scene {
       return;
     }
     if (this.mode !== 'fight') return;
+    if (this.defeatAnimating) {
+      this.realMs += Math.min(dt, 64);
+      this.timeMs += Math.min(dt, 64) * 0.25;
+      this.draw(this.timeMs / 1000);
+      return;
+    }
     const inputStep = Math.min(dt, 64);
     const counterTime = this.script.move === 'ribbon' && this.script.moveAt - this.timeMs <= rushMs;
-    const step = inputStep * (counterTime ? ribbonSlowFactor : 1);
+    const timeScale = this.gesture.active
+      ? ULTIMATE_REGISTRY[this.gesture.ultId].bulletTimeScale
+      : counterTime
+        ? ribbonSlowFactor
+        : 1;
+    const step = inputStep * timeScale;
     this.realMs += inputStep;
+    if (this.gesture.active && this.realMs >= this.gesture.expiresAt) {
+      this.resolveUltimate(false);
+    }
     if (this.realMs < this.hitStopUntil) {
       this.draw(this.timeMs / 1000);
       this.updateHud();
       return;
     }
     this.timeMs += step;
+    if (!this.gesture.active) {
+      this.spirit = Math.min(100, this.spirit + 2.5 * (step / 1000));
+    }
     const beforeWard = this.ward.energy;
     stepWard(this.ward, this.timeMs, step);
     if (beforeWard < this.ward.energy && this.timeMs - step <= this.ward.resumeAt) this.sfx.play('wardRecharge');
@@ -876,15 +1064,36 @@ export class GhostBrideScene extends Phaser.Scene {
     this.bossSprite.setScale(0.32);
     this.bossSprite.rotation = (move === 'bell' ? -0.055 : Math.sin(t * 2) * 0.017) + recoil * 0.12 + flinch * 0.10;
     refreshSeal(this.boss, this.timeMs);
-    if (held && !warding && this.realMs >= this.nextShot) this.fire();
+    if (held && !warding && !this.gesture.active && this.realMs >= this.nextShot) this.fire();
     this.animateFire(step);
     if (this.boss.hp <= 0 || this.playerHp <= 0) {
       const win = this.playerHp > 0;
-      this.stats.timeMs = this.timeMs;
-      const save = loadSave();
-      const reward = recordBattleRewards(save, 'ghost_bride', win, Math.round(this.totalDamage), Number((this.timeMs / 1000).toFixed(1)));
-      const msg = `${settlementText(this.stats)}\n獲得信用點 +${reward.earnedCredits} ｜ 戰鬥經驗 +${reward.earnedData}`;
-      this.showPanel(win ? 'win' : 'loss', win ? '冥婚曲終' : '你被留在喜堂', msg, '重入喜堂');
+      if (win) {
+        this.defeatAnimating = true;
+        this.gesture.active = false;
+        this.gestureLabels.forEach((lbl) => lbl.setVisible(false));
+        this.controls.reset();
+        this.boss.seal = 0;
+        this.bossSprite.setVisible(true).setTexture('bride-unveiled');
+        this.liveRigs.forEach((rig) => rig.draw(this.bossSprite, 0, false, 0, 0));
+        this.spawnComicSfx(650, 250, '陰婚破散・伏魔!!', '#facc15', -6, 44);
+        this.shake('unveil');
+        this.sfx.play('unveil');
+        this.tweens.add({
+          targets: this.bossSprite,
+          y: 638,
+          alpha: 0.22,
+          angle: -8,
+          duration: 920,
+          ease: 'Cubic.Out',
+          onComplete: () => {
+            this.defeatAnimating = false;
+            this.finishBattle(true);
+          },
+        });
+        return;
+      }
+      this.finishBattle(false);
       return;
     }
     if (this.boss.phase === 1 && this.boss.hp <= tuning.maxBossHp / 2 && this.script.move === 'idle') {
@@ -914,10 +1123,29 @@ export class GhostBrideScene extends Phaser.Scene {
     this.updateHud();
   }
 
+  private finishBattle(win: boolean) {
+    this.stats.timeMs = this.timeMs;
+    const save = loadSave();
+    const reward = recordBattleRewards(save, 'ghost_bride', win, Math.round(this.totalDamage), Number((this.timeMs / 1000).toFixed(1)));
+    const msg = `${settlementText(this.stats)}\n獲得信用點 +${reward.earnedCredits} ｜ 戰鬥經驗 +${reward.earnedData}`;
+    this.showPanel(win ? 'win' : 'loss', win ? '冥婚曲終' : '你被留在喜堂', msg, '重入喜堂');
+  }
+
   private updateHud() {
+    const ultCost = ULTIMATE_REGISTRY[this.selectedUltId].spiritCost;
+    const spec = this.spirit >= TALISMAN_SPECS[this.activeElement].spiritCost
+      ? TALISMAN_SPECS[this.activeElement]
+      : TALISMAN_SPECS.basic;
     refreshHud({
-      bossHp: this.boss.hp, playerHp: this.playerHp, ward: this.ward.energy, phase: this.boss.phase,
-      warding: this.controls.warding, held: this.controls.held,
+      bossHp: this.boss.hp,
+      playerHp: this.playerHp,
+      ward: this.ward.energy,
+      spirit: this.spirit,
+      elementBadge: spec.badge,
+      phase: this.boss.phase,
+      warding: this.controls.warding,
+      held: this.controls.held,
+      ultReady: this.spirit >= ultCost && !this.gesture.active,
     });
   }
 
@@ -1034,6 +1262,12 @@ export class GhostBrideScene extends Phaser.Scene {
       fx.lineStyle(10 * (1 - burst) + 2, 0xd45a8f, (1 - burst) * 0.86)
         .strokeCircle(W / 2, H * 0.48, 32 + burst * W * 0.7);
     }
+    drawFlyingTalismans(fx, this.flyingTalismans, this.timeMs);
+    drawElementalBursts(fx, this.elementalBursts, this.timeMs);
+    if (this.ultExplosion && drawUltimateExplosion(fx, this.ultExplosion, this.timeMs)) {
+      this.ultExplosion = undefined;
+    }
+    drawBulletTimeGesture(fx, this.gestureLabels, this.gesture, this.realMs);
     const cursor = this.sights.clear();
     const { x, y } = this.aim;
     const hit = this.aimHit;

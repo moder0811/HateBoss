@@ -480,11 +480,19 @@ export class BattleScene extends Phaser.Scene {
     const imgEl = document.getElementById('facePreview') as HTMLImageElement | null;
     const uploadRow = document.getElementById('uploadRow');
     const fixedHint = document.getElementById('fixedAvatarHint');
+    if (this.selectedPersonaId === ('ghost_bride' as PersonaId)) {
+      uploadRow?.classList.add('hidden');
+      fixedHint?.classList.remove('hidden');
+      if (fixedHint) fixedHint.textContent = '特別對決｜無掩體 165ms 彈反・五行結印';
+      if (imgEl) imgEl.src = 'ghost-bride/art/ghost-bride.webp';
+      return;
+    }
     const persona = PERSONAS[this.selectedPersonaId];
     const isLocked = Boolean(persona.hasFullBodyArt);
 
     uploadRow?.classList.toggle('hidden', isLocked);
     fixedHint?.classList.toggle('hidden', !isLocked);
+    if (fixedHint) fixedHint.textContent = '固定立繪角色・不開放換臉';
 
     if (!imgEl) return;
     if (isLocked) {
@@ -790,10 +798,17 @@ export class BattleScene extends Phaser.Scene {
       btn.addEventListener('click', () => {
         document.querySelectorAll('.persona-btn').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
-        const pid = (btn.getAttribute('data-persona') as PersonaId) || 'boss';
-        this.selectedPersonaId = pid;
+        const pid = (btn.getAttribute('data-persona') as PersonaId | 'ghost_bride') || 'boss';
+        this.selectedPersonaId = pid as PersonaId;
         const input = document.getElementById('bossInput') as HTMLInputElement | null;
-        if (input) input.value = PERSONAS[pid].defaultName;
+        const deployBtn = document.getElementById('deployBtn') as HTMLButtonElement | null;
+        if (pid === 'ghost_bride') {
+          if (input) input.value = '鬼新娘・陰婚夜宴';
+          if (deployBtn) deployBtn.textContent = '踏入喜堂 / 特別對決';
+        } else {
+          if (input) input.value = PERSONAS[pid].defaultName;
+          if (deployBtn) deployBtn.textContent = '拔槍開戰 / DEPLOY';
+        }
         this.updateFacePreview();
       });
     });
@@ -834,13 +849,14 @@ export class BattleScene extends Phaser.Scene {
     });
 
     document.getElementById('wheelToggleBtn')?.addEventListener('click', () => this.toggleWeaponWheel());
-    document.getElementById('launchGhostBrideBtn')?.addEventListener('click', () => {
-      this.audio.stopBgm();
-      this.started = false;
-      this.scene.start('GhostBrideScene');
-    });
 
     document.getElementById('deployBtn')?.addEventListener('click', () => {
+      if (this.selectedPersonaId === ('ghost_bride' as PersonaId)) {
+        this.audio.stopBgm();
+        this.started = false;
+        this.scene.start('GhostBrideScene');
+        return;
+      }
       const val = (document.getElementById('bossInput') as HTMLInputElement | null)?.value ?? '';
       if (window.matchMedia('(pointer: coarse)').matches) {
         void this.tryEnterFullscreen(true);

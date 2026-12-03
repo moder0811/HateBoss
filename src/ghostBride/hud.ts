@@ -15,19 +15,40 @@ export const getGbUi = () => ({
   boss: element<HTMLProgressElement>('gb-boss'),
   ward: element<HTMLProgressElement>('gb-ward'),
   hp: element<HTMLProgressElement>('gb-hp'),
+  spirit: element<HTMLProgressElement>('gb-spirit'),
+  spiritVal: element('gb-spirit-val'),
+  elementPill: element('gb-element'),
   stance: element('gb-stance'),
+  touchUlt: element<HTMLButtonElement>('gb-touch-ult'),
   fight: Array.from(document.querySelectorAll<HTMLElement>('#gbStageRoot .gb-fight')),
 });
 
-export type HudState = { bossHp: number; playerHp: number; ward: number; phase: 1 | 2; warding: boolean; held: boolean };
+export type HudState = {
+  bossHp: number;
+  playerHp: number;
+  ward: number;
+  spirit: number;
+  elementBadge: string;
+  phase: 1 | 2;
+  warding: boolean;
+  held: boolean;
+  ultReady: boolean;
+};
 
-/** 每格更新血條與姿勢文字。 */
+/** 每格更新血條、咒力與姿勢文字。 */
 export function refreshHud(state: HudState) {
   const ui = getGbUi();
   if (!ui.boss) return;
   ui.boss.value = state.bossHp;
   ui.hp.value = state.playerHp;
   ui.ward.value = state.ward;
+  if (ui.spirit) ui.spirit.value = state.spirit;
+  if (ui.spiritVal) ui.spiritVal.textContent = String(Math.floor(state.spirit));
+  if (ui.elementPill) ui.elementPill.textContent = state.elementBadge;
+  if (ui.touchUlt) {
+    ui.touchUlt.disabled = !state.ultReady;
+    ui.touchUlt.classList.toggle('ready', state.ultReady);
+  }
   ui.phase.textContent = state.phase === 1 ? '一階' : '二階';
   ui.stance.textContent = state.warding ? '橫劍格擋' : state.held ? '擲符' : '待命';
 }

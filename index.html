@@ -120,6 +120,7 @@
               <button type="button" class="persona-btn" data-persona="blue_camp">藍營戰將</button>
               <button type="button" class="persona-btn" data-persona="green_camp">綠營戰將</button>
               <button type="button" class="persona-btn" data-persona="jiangshi_young" style="border-color:#2dd4bf;color:#99f6e4;">天師：年輕殭屍</button>
+              <button type="button" class="persona-btn persona-btn-special" data-persona="ghost_bride" style="border-color:#f43f5e;color:#fda4af;background:rgba(136,19,55,0.28);">特別對決：鬼新娘</button>
             </div>
 
             <label class="field-label" for="bossInput">目標稱呼：</label>
@@ -142,7 +143,6 @@
         </div>
         <div style="display:flex;gap:8px;">
           <button id="deployBtn" class="primary-btn" style="flex:1;">拔槍開戰 / DEPLOY</button>
-          <button id="launchGhostBrideBtn" type="button" class="secondary-btn" style="border-color:#f43f5e;color:#fda4af;font-weight:700;padding:0 14px;">特別關卡：陰婚夜宴（鬼新娘）</button>
         </div>
       </div>
     </div>
@@ -217,23 +217,26 @@
     <!-- 特別關卡：陰婚夜宴（鬼新娘）專屬介面 -->
     <div id="gbStageRoot" class="gb-stage-root hidden">
       <div id="gb-hud" class="gb-hud gb-fight" hidden>
-        <div class="gb-bar-group">
+        <div class="gb-top-boss">
           <span class="gb-label">鬼新娘</span>
           <progress id="gb-boss" max="2400" value="2400"></progress>
           <span id="gb-phase" class="gb-pill">一階</span>
         </div>
-        <div class="gb-bar-group">
-          <span class="gb-label">氣血</span>
-          <progress id="gb-hp" max="100" value="100"></progress>
-          <span class="gb-label">護身符</span>
-          <progress id="gb-ward" max="32" value="32"></progress>
-          <span id="gb-stance" class="gb-pill">待命</span>
-        </div>
         <div class="gb-actions">
-          <button id="gb-input-mode" type="button" class="secondary-btn">螢幕操作</button>
-          <button id="gb-mute" type="button" class="secondary-btn" aria-pressed="false">聲音開啟</button>
-          <button id="gb-touch-pause" type="button" class="secondary-btn">暫停</button>
-          <button id="gb-back-menu" type="button" class="secondary-btn">返回選單</button>
+          <button id="gb-input-mode" type="button" class="gb-mini-btn">螢幕操作</button>
+          <button id="gb-mute" type="button" class="gb-mini-btn" aria-pressed="false">音效</button>
+          <button id="gb-touch-pause" type="button" class="gb-mini-btn">暫停</button>
+          <button id="gb-back-menu" type="button" class="gb-mini-btn">返回</button>
+        </div>
+      </div>
+
+      <div id="gb-player-hud" class="gb-player-hud gb-fight" hidden>
+        <div class="gb-mini-row"><span>氣血</span><progress id="gb-hp" max="100" value="100"></progress></div>
+        <div class="gb-mini-row"><span>護身</span><progress id="gb-ward" max="32" value="32"></progress></div>
+        <div class="gb-mini-row"><span>咒力</span><progress id="gb-spirit" max="100" value="40"></progress><em id="gb-spirit-val">40</em></div>
+        <div class="gb-status-pills">
+          <span id="gb-element" class="gb-pill gb-elem-pill">🔥 火符 [1/2/3]</span>
+          <span id="gb-stance" class="gb-pill">待命</span>
         </div>
       </div>
 
@@ -247,10 +250,16 @@
       </div>
 
       <div id="gb-touch" class="gb-touch gb-fight" hidden>
-        <div id="gb-touch-aim" class="gb-touch-aim">拖曳瞄準</div>
-        <div class="gb-touch-buttons">
-          <button id="gb-touch-fire" type="button" class="gb-touch-btn">擲符</button>
-          <button id="gb-touch-guard" type="button" class="gb-touch-btn gb-guard">格擋</button>
+        <div id="gb-touch-aim" class="gb-touch-aim">瞄準</div>
+        <div class="gb-touch-arc">
+          <div class="gb-touch-subrow">
+            <button id="gb-touch-element" type="button" class="gb-touch-sm">換符</button>
+            <button id="gb-touch-ult" type="button" class="gb-touch-ult" disabled>五行陣</button>
+          </div>
+          <div class="gb-touch-mainrow">
+            <button id="gb-touch-guard" type="button" class="gb-touch-btn gb-guard">格擋</button>
+            <button id="gb-touch-fire" type="button" class="gb-touch-btn gb-fire">擲符</button>
+          </div>
         </div>
       </div>
 
