@@ -1,0 +1,1062 @@
+import Phaser from 'phaser';
+import { breakSeal, createEnemy, inEllipse, refreshSeal, shootEnemy, tuning } from '../ghostBride/rules';
+import { bakeBrideMotion, brideMotionFrame } from '../ghostBride/brideMotion';
+import { HitFeedback } from '../ghostBride/hitFeedback';
+import { bakeBellCast, bellCastFrame, bellCastAnchor } from '../ghostBride/bellCast';
+import { LiveBrideRig, liveCastActive, liveBellAnchor } from '../ghostBride/liveBrideRig';
+import { createWard, stepWard } from '../ghostBride/ward';
+import { connectTouchControls } from '../ghostBride/touchControls';
+import { drawCombatSight, type AimTarget } from '../ghostBride/combatSight';
+import { drawSoulSeal } from '../ghostBride/soulSealFx';
+import { drawRibbonStrike, drawRibbonCounter, ribbonCounterPoint, ribbonSlowFactor, rushMs } from '../ghostBride/ribbonStrike';
+import { BattleMusic } from '../ghostBride/battleMusic';
+import { drawGuardContact, guardEffectMs, guardQuality, guardStop, type GuardContact, type GuardSource } from '../ghostBride/guardContact';
+import {
+  beginNextMove, cancelMove, createScript, dueMove, finishMove, moveTable, scriptTiming, startTurn,
+} from '../ghostBride/bossScript';
+import { resolvePlayerHit } from '../ghostBride/playerHit';
+import { PlayerInput } from '../ghostBride/playerInput';
+import { getGbUi, refreshHud, settlementText, showFightHud, showPanelText, type BattleStats } from '../ghostBride/hud';
+import { drawChargeRing, drawLantern, lanternPath, lanternRadius, type Burst, type Orb } from '../ghostBride/lanternFx';
+import { Sfx } from '../ghostBride/sfx';
+import { loadSave, recordBattleRewards } from '../data/saveStore';
+
+type Mode = 'title' | 'fight' | 'pause' | 'win' | 'loss';
+
+interface PaperButterfly {
+  x: number;
+  y: number;
+  baseY: number;
+  vx: number;
+  phase: number;
+}
+
+const W = 1280;
+const H = 720;
+const gold = 0xffcf7a;
+const teal = 0x82f9d1;
+
+const shakeTable = {
+  wardHit: [90, 0.003],
+  hurt: [150, 0.007],
+  heavy: [300, 0.013],
+  guard: [80, 0.002],
+  perfectGuard: [110, 0.004],
+  interrupt: [160, 0.006],
+  unveil: [220, 0.008],
+} as const;
+
+const hitStopMs = { interrupt: 70, unveil: 90, heavyHit: 80 };
+const motionScale = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.3 : 1;
+const freshStats = (): BattleStats => ({ timeMs: 0, interrupts: 0, hits: 0, guards: 0, perfectGuards: 0 });
+
+/**
+ * 《陰婚夜宴｜鬼新娘》特別關卡場景
+ * - 原味保留：鬼新娘雙立繪、我方左手鎮魂符＋右手桃木劍、無掩體 165ms 精準格擋與 LiveBrideRig 2D 蒙皮
+ * - 強化融合：ADD 動態燭火與法陣光影、GB-09 二階紅白魂燈、紙蝶干擾、日漫擬聲詞演出與 HateBoss 存檔獎勵互通
+ */
+export class GhostBrideScene extends Phaser.Scene {
+  private liveRigs: LiveBrideRig[] = [];
+  private bossSprite!: Phaser.GameObjects.Image;
+  private lightGfx!: Phaser.GameObjects.Graphics;
+  private fx!: Phaser.GameObjects.Graphics;
+  private feedback!: HitFeedback;
+  private accent!: Phaser.GameObjects.Text;
+  private taunt!: Phaser.GameObjects.Text;
+  private cue!: Phaser.GameObjects.Text;
+  private accentAt = -10000;
+  private tauntStarted = -10000;
+  private aimedHit?: { zone: 'chest' | 'hip'; at: number };
+  private recoilUntil = 0;
+  private lanternReleaseAt = -1000;
+  private bellHits = 0;
+  private chargeX = 650;
+  private chargeBurstAt = -10000;
+  private readonly breakHits = 6;
+  private motionStart = -1000;
+  private motionStrength = 0;
+  private sights!: Phaser.GameObjects.Graphics;
+  private aimGuideUntil = 0;
+  private soulHitAt = -10000;
+  private soulCore!: Phaser.GameObjects.Image;
+  private aimHit?: { x: number; y: number; until: number };
+  private flames: Array<{ x: number; y: number; phase: number }> = [];
+  private boss = createEnemy();
+  private script = createScript();
+  private mode: Mode = 'title';
+  private timeMs = 0;
+  private realMs = 0;
+  private hitStopUntil = 0;
+  private playerHp = 100;
+  private stats = freshStats();
+  private totalDamage = 0;
+  private controls = new PlayerInput();
+  private resetTouch = () => {};
+  private aim = { x: 640, y: 420 };
+  private nextShot = 0;
+  private ward = createWard();
+  private sword!: Phaser.GameObjects.Image;
+  private swordRise = 0;
+  private leftRise = 0;
+  private guardImpactAt = -1000;
+  private throwHand!: Phaser.GameObjects.Image;
+  private guardContact?: GuardContact;
+  private interrupt?: { at: number; poseTime: number };
+  private ribbonRush = false;
+  private ribbonHits = 0;
+  private ribbonExit?: { x: number; y: number; at: number };
+  private orb?: Orb;
+  private isWhiteLantern = false;
+  private lanternToggle = 0;
+  private butterflies: PaperButterfly[] = [];
+  private butterflyCooldown = 6000;
+  private lanternSprite!: Phaser.GameObjects.Image;
+  private lanternArrival?: Burst;
+  private lanternBurst?: Burst;
+  private shotTrail?: { x: number; y: number; fromX: number; fromY: number; until: number };
+  private impact?: { x: number; y: number; until: number; color: number };
+  private music = new BattleMusic();
+  private sfx = new Sfx();
+  private boundCleanup: Array<() => void> = [];
+
+  constructor() {
+    super({ key: 'GhostBrideScene' });
+  }
+
+  public preload(): void {
+    if (!this.textures.exists('mortuary')) {
+      this.load.image('mortuary', 'ghost-bride/art/mortuary.webp');
+      this.load.image('sword', 'ghost-bride/art/peachwood-sword.webp');
+      this.load.image('throw-hand', 'ghost-bride/art/talisman-left-hand.webp');
+      this.load.image('soul-core', 'ghost-bride/art/soul-core-jade.webp');
+      this.load.image('lantern', 'ghost-bride/art/soul-lantern.webp');
+      this.load.image('bride', 'ghost-bride/art/ghost-bride.webp');
+      this.load.image('bride-unveiled', 'ghost-bride/art/ghost-bride-recoil.webp');
+    }
+  }
+
+  public create(): void {
+    document.getElementById('titleModal')?.classList.add('hidden');
+    document.getElementById('topHud')?.classList.add('hidden');
+    document.getElementById('bottomHud')?.classList.add('hidden');
+    document.getElementById('gbStageRoot')?.classList.remove('hidden');
+
+    this.fitCamera();
+    this.scale.on('resize', this.fitCamera, this);
+
+    const room = this.add.image(W / 2, H / 2, 'mortuary');
+    room.setScale(Math.max(W / room.width, H / room.height));
+    this.add.rectangle(W / 2, H / 2, W, H, 0x041018, 0.16);
+    this.add.ellipse(652, 593, 258, 34, 0x000000, 0.52);
+
+    // ADD 光影層（燭火與法陣柔光，位於背景之上、角色之下）
+    this.lightGfx = this.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
+
+    if (this.textures.exists('bride') && this.textures.exists('bride-unveiled') && !this.textures.exists('bride-motion-1')) {
+      bakeBrideMotion(this.textures);
+      if (this.game.renderer.type !== Phaser.WEBGL) bakeBellCast(this.textures);
+    }
+
+    this.bossSprite = this.add.image(650, 600, 'bride').setOrigin(0.5, 1).setScale(0.32);
+    this.liveRigs = [];
+    if (this.game.renderer.type === Phaser.WEBGL && this.textures.exists('bride') && this.textures.exists('bride-unveiled')) {
+      this.liveRigs = [new LiveBrideRig(this, 0), new LiveBrideRig(this, 1)];
+    }
+
+    this.fx = this.add.graphics();
+    this.lanternSprite = this.add.image(0, 0, 'lantern').setOrigin(0.5, 0.43).setVisible(false);
+    this.soulCore = this.add.image(0, 0, 'soul-core').setVisible(false);
+    this.sights = this.add.graphics().setDepth(4);
+    this.feedback = new HitFeedback(this);
+    this.sword = this.add.image(1080, 790, 'sword').setDepth(1).setOrigin(0.73, 0.86).setVisible(false);
+    this.throwHand = this.add.image(100, 775, 'throw-hand').setDepth(1).setOrigin(0.14, 0.87).setVisible(false);
+
+    this.accent = this.add.text(0, 0, '', { fontFamily: 'serif', fontSize: '30px', color: '#ffe0a2', stroke: '#421c23', strokeThickness: 5 }).setOrigin(0.5).setVisible(false);
+    this.taunt = this.add.text(0, 0, '', {
+      fontFamily: 'Microsoft JhengHei, sans-serif', fontSize: '44px', fontStyle: 'bold',
+      color: '#fff2cf', stroke: '#5b172a', strokeThickness: 9,
+      shadow: { offsetX: 3, offsetY: 4, color: '#12090d', blur: 5, fill: true, stroke: true },
+    }).setDepth(3).setOrigin(0.5).setVisible(false);
+    this.cue = this.add.text(0, 0, '', {
+      fontFamily: 'Microsoft JhengHei, sans-serif', fontSize: '29px', fontStyle: 'bold',
+      color: '#ffe0a2', stroke: '#251318', strokeThickness: 6,
+    }).setDepth(3).setOrigin(0.5).setVisible(false);
+
+    this.flames = Array.from({ length: 42 }, (_, i) => ({
+      x: (i * 149 + 67) % W, y: 180 + (i * 97) % 490, phase: i * 1.7,
+    }));
+
+    this.bindInput();
+    showPanelText('《陰婚夜宴》鬼新娘', '左鍵連發鎮魂符｜右鍵桃木劍格擋（165ms 精準擋）｜二階白燈勿射！', '踏入喜堂');
+
+    const ui = getGbUi();
+    if (ui.action) {
+      ui.action.disabled = ['mortuary', 'bride', 'bride-unveiled', 'sword', 'throw-hand', 'lantern', 'soul-core'].some((key) => !this.textures.exists(key));
+      if (ui.action.disabled && ui.description) ui.description.textContent = '戰場素材載入失敗，請重新整理。';
+    }
+
+    this.events.once('shutdown', this.cleanupScene, this);
+  }
+
+  private fitCamera = (): void => {
+    const cam = this.cameras.main;
+    if (!cam) return;
+    const zoom = Math.min(this.scale.width / W, this.scale.height / H);
+    cam.setZoom(Math.max(0.2, zoom));
+    cam.centerOn(W / 2, H / 2);
+  };
+
+  private cleanupScene = (): void => {
+    this.scale.off('resize', this.fitCamera, this);
+    this.music.play('quiet');
+    this.resetTouch();
+    this.input.setDefaultCursor('default');
+    document.body.classList.remove('screen-controls');
+    for (const off of this.boundCleanup) off();
+    this.boundCleanup = [];
+  };
+
+  private bindInput(): void {
+    this.bindMouse();
+    this.resetTouch = connectTouchControls({
+      aim: (dx, dy) => {
+        if (this.mode !== 'fight') return;
+        const gain = 1.65 * W / Math.max(1, this.game.canvas.clientWidth);
+        this.aimGuideUntil = this.timeMs + 730;
+        this.aim.x = Phaser.Math.Clamp(this.aim.x + dx * gain, 0, W);
+        this.aim.y = Phaser.Math.Clamp(this.aim.y + dy * gain, 0, H);
+      },
+      buttons: (buttons) => {
+        this.controls.touchButtons = buttons;
+        this.syncButtons();
+      },
+      pause: () => { if (this.mode === 'fight') this.pause(); },
+    });
+
+    const onBlur = () => { if (this.mode === 'fight') this.pause(); };
+    window.addEventListener('blur', onBlur);
+    this.boundCleanup.push(() => window.removeEventListener('blur', onBlur));
+
+    this.input.keyboard?.addCapture(['ESC']);
+    this.input.keyboard?.on('keydown-ESC', (event: KeyboardEvent) => {
+      if (event.repeat) return;
+      if (this.mode === 'fight') this.pause();
+      else if (this.mode === 'pause') this.resume();
+    });
+
+    const ui = getGbUi();
+    const onAction = () => {
+      this.sfx.unlock();
+      if (this.mode === 'pause') this.resume();
+      else this.start();
+    };
+    const onPreview = () => {
+      if (this.mode !== 'title') return;
+      if (this.sfx.muted) ui.mute?.click();
+      this.music.play('title');
+    };
+    const onMute = () => {
+      this.sfx.muted = !this.sfx.muted;
+      this.music.setMuted(this.sfx.muted);
+      if (ui.mute) {
+        ui.mute.textContent = this.sfx.muted ? '聲音關閉' : '聲音開啟';
+        ui.mute.setAttribute('aria-pressed', String(this.sfx.muted));
+        ui.mute.blur();
+      }
+    };
+    const onBackMenu = () => {
+      this.cleanupScene();
+      document.getElementById('gbStageRoot')?.classList.add('hidden');
+      document.getElementById('titleModal')?.classList.remove('hidden');
+      this.scene.start('BattleScene');
+    };
+
+    ui.action?.addEventListener('click', onAction);
+    ui.themePreview?.addEventListener('click', onPreview);
+    ui.mute?.addEventListener('click', onMute);
+    ui.backMenu?.addEventListener('click', onBackMenu);
+    this.boundCleanup.push(() => {
+      ui.action?.removeEventListener('click', onAction);
+      ui.themePreview?.removeEventListener('click', onPreview);
+      ui.mute?.removeEventListener('click', onMute);
+      ui.backMenu?.removeEventListener('click', onBackMenu);
+    });
+  }
+
+  private bindMouse(): void {
+    const phaserInput = this.input;
+    phaserInput.mouse?.disableContextMenu();
+    phaserInput.on('pointermove', (p: Phaser.Input.Pointer) => { if (!p.wasTouch) this.readPointer(p); });
+    phaserInput.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      if (this.mode !== 'fight' || p.wasTouch) return;
+      if (p.button === 1) { this.pause(); return; }
+      this.readPointer(p);
+      this.updateButtons(p.buttons);
+    });
+    phaserInput.on('pointerup', (p: Phaser.Input.Pointer) => {
+      if (!p.wasTouch) this.updateButtons(p.buttons);
+    });
+
+    const onMouseDown = (event: MouseEvent) => { if (event.button === 1) event.preventDefault(); };
+    const onAuxClick = (event: MouseEvent) => { if (event.button === 1) event.preventDefault(); };
+    const onWinPointerUp = (event: PointerEvent) => { if (event.pointerType === 'mouse') this.updateButtons(event.buttons); };
+    const onWinPointerCancel = (event: PointerEvent) => { if (event.pointerType === 'mouse') this.updateButtons(0); };
+
+    this.game.canvas.addEventListener('mousedown', onMouseDown);
+    this.game.canvas.addEventListener('auxclick', onAuxClick);
+    window.addEventListener('pointerup', onWinPointerUp);
+    window.addEventListener('pointercancel', onWinPointerCancel);
+    this.boundCleanup.push(() => {
+      this.game.canvas.removeEventListener('mousedown', onMouseDown);
+      this.game.canvas.removeEventListener('auxclick', onAuxClick);
+      window.removeEventListener('pointerup', onWinPointerUp);
+      window.removeEventListener('pointercancel', onWinPointerCancel);
+    });
+  }
+
+  private updateButtons(buttons: number) {
+    this.controls.mouseButtons = buttons;
+    this.syncButtons();
+  }
+
+  private syncButtons() {
+    this.controls.sync(this.mode === 'fight', this.timeMs, this.realMs);
+  }
+
+  private readPointer(pointer: Phaser.Input.Pointer) {
+    const wp = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+    const nx = Phaser.Math.Clamp(wp.x, 0, W);
+    const ny = Phaser.Math.Clamp(wp.y, 0, H);
+    if (this.aim.x !== nx || this.aim.y !== ny) this.aimGuideUntil = this.timeMs + 730;
+    this.aim.x = nx;
+    this.aim.y = ny;
+  }
+
+  private start() {
+    this.boss = createEnemy();
+    this.script = createScript();
+    this.stats = freshStats();
+    this.totalDamage = 0;
+    this.timeMs = this.realMs = this.hitStopUntil = 0;
+    this.playerHp = 100;
+    this.nextShot = this.swordRise = this.leftRise = 0;
+    this.guardImpactAt = -1000;
+    this.controls.reset();
+    this.guardContact = undefined;
+    this.ward = createWard();
+    this.interrupt = undefined;
+    this.recoilUntil = 0;
+    this.lanternReleaseAt = -1000;
+    this.bellHits = 0;
+    this.chargeBurstAt = -10000;
+    this.motionStart = -1000;
+    this.motionStrength = 0;
+    this.accent.setVisible(false);
+    this.feedback.reset();
+    this.accentAt = -10000;
+    this.speak('吉時已到……\n你來遲了。');
+    this.aimedHit = undefined;
+    this.taunt.setVisible(false);
+    this.cue.setVisible(false);
+    this.orb = this.impact = this.shotTrail = this.aimHit = undefined;
+    this.isWhiteLantern = false;
+    this.lanternToggle = 0;
+    this.butterflies = [];
+    this.butterflyCooldown = 6000;
+    this.aimGuideUntil = 0;
+    this.ribbonExit = undefined;
+    this.ribbonRush = false;
+    this.ribbonHits = 0;
+    this.soulHitAt = -10000;
+    this.lanternBurst = this.lanternArrival = undefined;
+    this.cameras.main.resetFX();
+    this.resume();
+  }
+
+  private resume() {
+    this.mode = 'fight';
+    this.music.play('battle');
+    this.updateButtons(0);
+    getGbUi().action?.blur();
+    showFightHud(true);
+    this.input.setDefaultCursor('none');
+  }
+
+  private pause() {
+    this.showPanel('pause', '喜堂歇息', '戰鬥暫停。回到喜堂就會繼續。', '繼續迎戰');
+  }
+
+  private showPanel(mode: Mode, title: string, description: string, action: string) {
+    this.mode = mode;
+    this.music.play(mode === 'pause' ? 'quiet' : 'title');
+    this.resetTouch();
+    this.updateButtons(0);
+    this.input.setDefaultCursor('default');
+    this.sights.clear();
+    this.feedback.hide();
+    this.taunt.setVisible(false);
+    this.cue.setVisible(false);
+    this.sword.setVisible(false);
+    this.throwHand.setVisible(false);
+    this.lanternSprite.setVisible(false);
+    this.soulCore.setVisible(false);
+    this.accent.setVisible(false);
+    showPanelText(title, description, action);
+  }
+
+  private shake(kind: keyof typeof shakeTable) {
+    const [duration, intensity] = shakeTable[kind];
+    this.cameras.main.shake(duration, intensity * motionScale, true);
+  }
+
+  private hitStop(ms: number) {
+    this.hitStopUntil = Math.max(this.hitStopUntil, this.realMs + ms);
+  }
+
+  private spawnComicSfx(x: number, y: number, text: string, color: string, angleDeg = -8, size = 34) {
+    const label = this.add.text(x, y, text, {
+      fontFamily: '"Microsoft JhengHei", Impact, sans-serif',
+      fontSize: `${size}px`,
+      fontStyle: 'bold',
+      color,
+      stroke: '#09090b',
+      strokeThickness: 6,
+    }).setOrigin(0.5).setDepth(5).setAngle(angleDeg).setScale(0.5);
+    this.tweens.add({
+      targets: label,
+      scale: 1.15,
+      y: y - 24,
+      alpha: 0,
+      duration: 520,
+      ease: 'Back.Out',
+      onComplete: () => label.destroy(),
+    });
+  }
+
+  private anchor(dx: number, dy: number) {
+    const { x, y, rotation } = this.bossSprite;
+    const cos = Math.cos(rotation);
+    const sin = Math.sin(rotation);
+    return { x: x + dx * cos - dy * sin, y: y + dx * sin + dy * cos };
+  }
+
+  private get seal() { return this.anchor(9, -431); }
+  private get core() { return this.anchor(15, -364); }
+
+  private hitsBride(x: number, y: number): boolean {
+    const dx = x - this.bossSprite.x;
+    const dy = y - this.bossSprite.y;
+    const angle = this.bossSprite.rotation;
+    const width = 327.68;
+    const height = 491.52;
+    const u = (dx * Math.cos(angle) + dy * Math.sin(angle)) / width + 0.5;
+    const v = (-dx * Math.sin(angle) + dy * Math.cos(angle)) / height + 1;
+    if (u < 0 || u >= 1 || v < 0 || v >= 1) return false;
+    const texture = this.boss.seal > 0 ? 'bride' : 'bride-unveiled';
+    const { width: sourceWidth, height: sourceHeight } = this.textures.getFrame(texture);
+    return this.textures.getPixelAlpha(Math.floor(u * sourceWidth), Math.floor(v * sourceHeight), texture) >= 160;
+  }
+
+  private bellPoint(relativeMs: number) {
+    const unveiled = this.boss.seal === 0;
+    const point = this.liveRigs.length ? liveBellAnchor(unveiled, relativeMs)
+      : bellCastAnchor(unveiled, bellCastFrame(relativeMs));
+    return this.anchor((point.x - 256) * 0.64, (point.y - 768) * 0.64);
+  }
+
+  private chargePoseTime() {
+    return Math.min(0, this.timeMs - this.lanternReleaseAt);
+  }
+
+  private stopCast(x: number, y: number) {
+    this.interrupt = { at: this.timeMs, poseTime: this.chargePoseTime() };
+    cancelMove(this.script, this.timeMs, scriptTiming.interruptRecoveryMs);
+    this.stats.interrupts++;
+    this.spark(x, y, gold, 320);
+    this.showAccent('鏘！');
+    this.spawnComicSfx(x + 80, y - 30, '破咒!!', '#fde047', -10, 36);
+    this.sfx.play('interrupt');
+    this.shake('interrupt');
+    this.hitStop(hitStopMs.interrupt);
+  }
+
+  private swordPose(at: number) {
+    const elapsed = at - this.controls.guardStart;
+    const hit = Math.max(0, 1 - (at - this.guardImpactAt) / 220);
+    const rebound = hit * Math.cos((1 - hit) * Math.PI * 2);
+    const rest = { x: 1130, y: 784, angle: -0.08 };
+    const ready = { x: 1050, y: 668, angle: 0.34 };
+    if (!this.controls.warding || elapsed >= 320) {
+      return {
+        x: Phaser.Math.Linear(rest.x, ready.x, this.swordRise) + rebound * 32,
+        y: Phaser.Math.Linear(rest.y, ready.y, this.swordRise) + rebound * 25,
+        angle: Phaser.Math.Linear(rest.angle, ready.angle, this.swordRise) + rebound * 0.24,
+      };
+    }
+
+    const windup = { x: 752, y: 700, angle: -0.32 };
+    const finish = { x: 1164, y: 658, angle: 1.18 };
+    const atWindup = elapsed < 74;
+    const atSweep = elapsed < 246;
+    const from = atWindup ? rest : atSweep ? windup : finish;
+    const to = atWindup ? windup : atSweep ? finish : ready;
+    const fraction = atWindup ? elapsed / 74 : atSweep ? (elapsed - 74) / 172 : (elapsed - 246) / 74;
+    const t = Phaser.Math.Easing.Sine.InOut(Phaser.Math.Clamp(fraction, 0, 1));
+    return {
+      x: Phaser.Math.Linear(from.x, to.x, t) + rebound * 32,
+      y: Phaser.Math.Linear(from.y, to.y, t) + rebound * 25,
+      angle: Phaser.Math.Linear(from.angle, to.angle, t) + rebound * 0.24,
+    };
+  }
+
+  private throwPose(flick: number) {
+    return {
+      x: 90 + flick * 52,
+      y: 812 - this.leftRise * 77 - flick * 35,
+      angle: 0.10 - flick * 0.30,
+    };
+  }
+
+  private throwOrigin(flick: number) {
+    const hand = this.throwPose(flick);
+    return {
+      x: hand.x + 258 * Math.cos(hand.angle) + 158 * Math.sin(hand.angle),
+      y: hand.y + 258 * Math.sin(hand.angle) - 158 * Math.cos(hand.angle),
+    };
+  }
+
+  private ribbonTarget() {
+    const remaining = this.script.moveAt - this.timeMs;
+    if (this.script.move !== 'ribbon' || remaining > rushMs || remaining <= 0) return undefined;
+    return ribbonCounterPoint(this.anchor(90, -297), remaining);
+  }
+
+  private classifyAim(x: number, y: number): AimTarget {
+    const ribbon = this.ribbonTarget();
+    if (ribbon && inEllipse(x, y, ribbon.x, ribbon.y, 47, 47)) return 'ribbon';
+    if (this.script.move === 'charge') {
+      const bell = this.bellPoint(this.chargePoseTime());
+      if (this.timeMs < this.script.moveAt && inEllipse(x, y, bell.x, bell.y, 40, 40)) return 'bell';
+      return this.hitsBride(x, y) ? 'blocked' : 'none';
+    }
+    if (this.orb) {
+      const radius = lanternRadius(this.orb, this.timeMs);
+      if (inEllipse(x, y, this.orb.x, this.orb.y, Math.max(21, radius), Math.max(23, radius * 1.12))) return 'lantern';
+    }
+    if (this.boss.seal > 0 && inEllipse(x, y, this.seal.x, this.seal.y, 25, 36)) return 'veil';
+    if (this.boss.seal === 0 && inEllipse(x, y, this.core.x, this.core.y, 35, 32)) return 'core';
+    return this.hitsBride(x, y) ? 'body' : 'none';
+  }
+
+  private fire() {
+    this.nextShot = this.realMs + tuning.shotInterval;
+    const { x, y } = this.aim;
+    const from = this.throwOrigin(1);
+    this.shotTrail = { x, y, fromX: from.x, fromY: from.y, until: this.timeMs + 106 };
+
+    // 紙蝶干擾目標（命中回充 +12 護身符能量）
+    for (let i = this.butterflies.length - 1; i >= 0; i--) {
+      const bf = this.butterflies[i];
+      if (inEllipse(x, y, bf.x, bf.y, 28, 28)) {
+        this.butterflies.splice(i, 1);
+        this.ward.energy = Math.min(32, this.ward.energy + 12);
+        this.spark(x, y, teal, 200);
+        this.feedback.number(x, y, 12, 'ward', this.timeMs);
+        this.sfx.play('wardRecharge');
+        this.sfx.play('throw');
+        return;
+      }
+    }
+
+    const target = this.classifyAim(x, y);
+    if (target !== 'none' && target !== 'blocked') this.aimHit = { x, y, until: this.timeMs + 115 };
+
+    if (target === 'ribbon') {
+      this.ribbonHits++;
+      this.spark(x, y, teal, 160);
+      this.sfx.play('ribbonHit', (430 + 150 * this.ribbonHits) / 430);
+      if (this.ribbonHits >= 2) {
+        cancelMove(this.script, this.timeMs, scriptTiming.ribbonKnockbackRecoveryMs);
+        this.recoilUntil = this.timeMs + 420;
+        this.triggerBrideMotion(-0.50);
+        this.showAccent('擊退！');
+        this.spawnComicSfx(x + 70, y - 20, '退散!!', '#82f9d1', -8, 32);
+        this.shake('interrupt');
+      }
+    } else if (target === 'bell') {
+      const bell = this.bellPoint(this.chargePoseTime());
+      this.bellHits++;
+      if (this.bellHits >= this.breakHits) this.stopCast(bell.x, bell.y);
+      else {
+        this.spark(bell.x, bell.y, gold, 175);
+        this.sfx.play('bellHit', (650 + this.bellHits * 86) / 650);
+      }
+    } else if (target === 'blocked') {
+      this.spark(x, y, 0x736187);
+      this.showAccent('無效');
+      this.sfx.play('blocked');
+    } else if (target === 'lantern' && this.orb) {
+      if (this.isWhiteLantern) {
+        // GB-09 二階白魂燈：誤擊反咒！
+        this.lanternBurst = { x: this.orb.x, y: this.orb.y, at: this.timeMs };
+        this.orb = undefined;
+        this.isWhiteLantern = false;
+        this.playerHp = Math.max(0, this.playerHp - 8);
+        this.feedback.number(x, y, 8, 'player', this.timeMs);
+        this.showAccent('白燈反咒！');
+        this.spark(x, y, 0xe0f2fe, 260);
+        this.sfx.play('hurt');
+        this.shake('hurt');
+      } else {
+        this.lanternBurst = { x: this.orb.x, y: this.orb.y, at: this.timeMs };
+        this.orb = undefined;
+        this.spark(x, y, gold, 235);
+        this.sfx.play('lanternBreak');
+      }
+    } else if (target === 'veil') {
+      const previousSeal = this.boss.seal;
+      shootEnemy(this.boss, 'seal', this.timeMs);
+      this.feedback.number(x, y, previousSeal - this.boss.seal, 'veil', this.timeMs);
+      if (this.boss.seal === 0) this.sealBroken();
+      else this.spark(x, y, gold);
+    } else if (target === 'core' || target === 'body') {
+      const damage = shootEnemy(this.boss, target, this.timeMs);
+      if (damage > 0) {
+        this.totalDamage += damage;
+        this.feedback.number(x, y, damage, target === 'core' ? 'core' : 'boss', this.timeMs);
+        if (target === 'body') this.reactToAim(x, y);
+        else this.soulHitAt = this.timeMs;
+      }
+      this.spark(x, y, target === 'core' ? teal : gold);
+      this.sfx.play(target === 'core' ? 'coreHit' : 'bossHit');
+    } else {
+      this.feedback.scenery(x, y, this.timeMs);
+    }
+    this.sfx.play('throw');
+  }
+
+  private reactToAim(x: number, y: number) {
+    const chest = this.anchor(17, -355);
+    const hip = this.anchor(14, -284);
+    const zone = inEllipse(x, y, chest.x, chest.y, 31, 24) ? 'chest'
+      : inEllipse(x, y, hip.x, hip.y, 25, 22) ? 'hip' : undefined;
+    const previous = this.aimedHit;
+    this.aimedHit = zone ? { zone, at: this.timeMs } : undefined;
+    if (zone && previous?.zone === zone && this.timeMs - previous.at <= 720
+      && this.timeMs - this.tauntStarted >= 4600) {
+      this.speak('你這淫賊！');
+    }
+  }
+
+  private speak(line: string) {
+    this.taunt.setText(line);
+    this.tauntStarted = this.timeMs;
+  }
+
+  private drawTaunt() {
+    const age = this.timeMs - this.tauntStarted;
+    this.taunt.setVisible(age >= 0 && age < 1250);
+    if (!this.taunt.visible) return;
+    const bounce = Math.sin(Math.min(1, age / 460) * Math.PI * 2) * Math.max(0, 1 - age / 460);
+    const rightSide = this.bossSprite.x < W * 0.57;
+    const distance = (rightSide ? 1 : -1) * (116 + this.taunt.width / 2);
+    const x = Phaser.Math.Clamp(this.bossSprite.x + distance, this.taunt.width / 2 + 20, W - this.taunt.width / 2 - 20);
+    this.taunt.setPosition(x + bounce * 9, Math.max(125, this.seal.y + 24 - age * 0.014))
+      .setScale(0.90 + bounce * 0.26).setRotation((rightSide ? -0.14 : 0.14) + bounce * 0.13)
+      .setAlpha(Math.min(1, (1250 - age) / 245));
+  }
+
+  private sealBroken() {
+    this.recoilUntil = this.timeMs + 570;
+    this.lanternReleaseAt = -1000;
+    this.triggerBrideMotion(-1);
+    this.showAccent('唰！');
+    this.spawnComicSfx(this.seal.x - 110, this.seal.y, '揭面!!', '#82f9d1', -12, 38);
+    this.spark(this.seal.x, this.seal.y, gold, 370);
+    this.sfx.play('unveil');
+    this.shake('unveil');
+    this.hitStop(hitStopMs.unveil);
+  }
+
+  private triggerBrideMotion(strength: number) {
+    this.motionStart = this.timeMs;
+    this.motionStrength = strength;
+  }
+
+  private showAccent(text: string) {
+    this.accentAt = this.timeMs;
+    this.accent.setText(text);
+  }
+
+  private drawEnemyText() {
+    this.drawTaunt();
+    const age = this.timeMs - this.accentAt;
+    this.accent.setVisible(age < 690);
+    if (this.accent.visible) {
+      const pulse = Math.sin(Math.min(1, age / 460) * Math.PI) * (1 - age / 690);
+      this.accent.setPosition(this.bossSprite.x - 155 - pulse * 12, this.seal.y + 118 - age * 0.045)
+        .setAlpha(Math.min(1, (690 - age) / 180)).setScale(0.9 + pulse * 0.45).setRotation(-0.22 - pulse * 0.15);
+    }
+    const { move, moveAt } = this.script;
+    const cue = move === 'bell' ? '引魂鈴'
+      : move === 'ribbon' ? this.ribbonTarget() ? '擊退 ' + this.ribbonHits + '/2 · ' + ((moveAt - this.timeMs) / ribbonSlowFactor / 1000).toFixed(1) + ' 秒' : '紅綢橫掃'
+      : move === 'charge' ? '破咒 ' + this.bellHits + '/' + this.breakHits + ' · ' + (Math.max(0, moveAt - this.timeMs) / 1000).toFixed(1) + ' 秒'
+      : this.boss.seal === 0 ? '魂印 · ' + Math.ceil((this.boss.coreUntil - this.timeMs) / 1000) + ' 秒' : '';
+    this.cue.setVisible(!!cue);
+    if (cue) this.cue.setText(cue).setPosition(this.bossSprite.x + 186, this.seal.y + (this.ribbonTarget() ? 28 : 109));
+  }
+
+  private spark(x: number, y: number, color: number, duration = 108) {
+    this.impact = { x, y, color, until: this.timeMs + duration };
+  }
+
+  private damage(amount: number, source: GuardSource) {
+    const guard = guardQuality(this.controls.warding, this.realMs - this.controls.guardPressedAt);
+    if (guard !== 'none') {
+      const perfect = guard === 'perfect';
+      this.guardImpactAt = this.timeMs;
+      const sword = this.swordPose(this.timeMs);
+      const c = Math.cos(sword.angle);
+      const s = Math.sin(sword.angle);
+      const x = sword.x - 151 * c + 115 * s;
+      const y = sword.y - 151 * s - 115 * c;
+      this.guardContact = { x, y, at: this.realMs, source, perfect };
+      this.hitStop(guardStop(perfect));
+      if (source === 'ribbon') this.ribbonExit = undefined;
+      if (source === 'charge') this.chargeBurstAt = -10000;
+      this.stats.guards++;
+      if (perfect) {
+        this.stats.perfectGuards++;
+        this.spawnComicSfx(x - 60, y - 40, 'メメタァ!!', '#82f9d1', -12, 34);
+      }
+      this.showAccent(perfect ? '鏘！精準格擋' : '鏘！');
+      this.sfx.play(perfect ? 'perfectGuard' : 'guard');
+      this.shake(perfect ? 'perfectGuard' : 'guard');
+    }
+    const hit = resolvePlayerHit(amount, guard, this.ward, this.playerHp, this.timeMs);
+    if (guard === 'perfect') return;
+    if (hit.counted) this.stats.hits++;
+    this.playerHp -= hit.taken;
+    if (hit.absorbed) this.feedback.number(W * 0.42, H * 0.74, hit.absorbed, 'ward', this.timeMs);
+    if (hit.taken) this.feedback.number(W * 0.34, H * 0.78, hit.taken, 'player', this.timeMs);
+    if (guard === 'none') {
+      this.spark(W / 2, H * 0.72, hit.taken ? 0xf08266 : teal, 230);
+      const heavy = amount >= moveTable.charge.damage;
+      this.shake(!hit.taken ? 'wardHit' : heavy ? 'heavy' : 'hurt');
+      if (heavy) this.hitStop(hitStopMs.heavyHit);
+    }
+    this.sfx.play(this.ward.energy > 0 ? 'hurtWard' : 'hurt');
+  }
+
+  private attack() {
+    const phase = this.boss.phase;
+    const started = beginNextMove(this.script, phase, this.timeMs, !!this.orb);
+    if (started === 'lantern') this.lanternReleaseAt = this.script.moveAt;
+    if (started === 'charge') {
+      this.lanternReleaseAt = this.timeMs + 720;
+      this.bellHits = 0;
+      this.chargeX = this.bossSprite.x;
+      this.sfx.play('chargeStart');
+    }
+    if (started === 'bell') this.sfx.play('bellStart');
+    if (started === 'ribbon') {
+      this.ribbonRush = false;
+      this.ribbonHits = 0;
+      this.sfx.play('ribbonStart');
+    }
+    if (this.script.move === 'ribbon' && !this.ribbonRush && this.script.moveAt - this.timeMs <= rushMs) {
+      this.ribbonRush = true;
+      this.sfx.play('ribbonRush');
+    }
+    const due = dueMove(this.script, this.timeMs);
+    if (!due) return;
+    if (due === 'charge') {
+      this.chargeBurstAt = this.timeMs;
+      this.lanternReleaseAt = -1000;
+      this.showAccent('轟——！');
+      this.sfx.play('chargeBurst');
+      this.damage(moveTable.charge.damage, 'charge');
+    }
+    if (due === 'ribbon') {
+      this.ribbonExit = { ...this.anchor(90, -297), at: this.timeMs };
+      this.showAccent('唰——！');
+    }
+    if (due === 'lantern') {
+      const { x, y } = this.bellPoint(0);
+      this.triggerBrideMotion(0.66);
+      // GB-09 二階紅白魂燈：二階每兩盞切換一盞白魂燈
+      this.lanternToggle++;
+      this.isWhiteLantern = phase === 2 && this.lanternToggle % 2 === 0;
+      this.showAccent(this.isWhiteLantern ? '白魂燈・勿射!' : '叮鈴——');
+      this.orb = { x, y, fromX: x, fromY: y, born: this.timeMs, duration: scriptTiming.lanternFlightMs[phase] };
+      this.sfx.play('lanternRelease');
+    }
+    if (due === 'bell' || due === 'ribbon') this.damage(moveTable[due].damage, due);
+    finishMove(this.script, phase, this.timeMs);
+  }
+
+  private animateFire(stepMs: number) {
+    const orb = this.orb;
+    if (orb) {
+      const t = Math.min(1, (this.timeMs - orb.born) / orb.duration);
+      const path = lanternPath(orb, t, W, H);
+      orb.x = path.x;
+      orb.y = path.y;
+      if (t === 1) {
+        this.orb = undefined;
+        this.isWhiteLantern = false;
+        if (!this.controls.warding) this.lanternArrival = { x: orb.x, y: orb.y, at: this.timeMs };
+        this.damage(moveTable.lantern.damage, 'lantern');
+      }
+    }
+
+    // 二階紙蝶干擾
+    if (this.boss.phase === 2) {
+      this.butterflyCooldown -= stepMs;
+      if (this.butterflyCooldown <= 0 && this.butterflies.length < 2) {
+        this.butterflyCooldown = 6800;
+        const fromLeft = Math.random() < 0.5;
+        const by = 220 + Math.random() * 180;
+        this.butterflies.push({
+          x: fromLeft ? 180 : W - 180,
+          y: by,
+          baseY: by,
+          vx: (fromLeft ? 1 : -1) * 110,
+          phase: Math.random() * 6,
+        });
+      }
+      for (let i = this.butterflies.length - 1; i >= 0; i--) {
+        const bf = this.butterflies[i];
+        bf.x += (bf.vx * stepMs) / 1000;
+        bf.y = bf.baseY + Math.sin(this.timeMs / 240 + bf.phase) * 26;
+        if (bf.x < 80 || bf.x > W - 80) this.butterflies.splice(i, 1);
+      }
+    }
+  }
+
+  public override update(_time: number, dt: number): void {
+    if (this.mode === 'title') {
+      const t = _time / 1000;
+      this.bossSprite.x = 829 + Math.sin(t * 0.75) * 5;
+      this.bossSprite.y = 688 + Math.sin(t * 1.4) * 3;
+      this.bossSprite.setScale(0.39);
+      this.draw(t);
+      return;
+    }
+    if (this.mode !== 'fight') return;
+    const inputStep = Math.min(dt, 64);
+    const counterTime = this.script.move === 'ribbon' && this.script.moveAt - this.timeMs <= rushMs;
+    const step = inputStep * (counterTime ? ribbonSlowFactor : 1);
+    this.realMs += inputStep;
+    if (this.realMs < this.hitStopUntil) {
+      this.draw(this.timeMs / 1000);
+      this.updateHud();
+      return;
+    }
+    this.timeMs += step;
+    const beforeWard = this.ward.energy;
+    stepWard(this.ward, this.timeMs, step);
+    if (beforeWard < this.ward.energy && this.timeMs - step <= this.ward.resumeAt) this.sfx.play('wardRecharge');
+    if (this.interrupt && this.timeMs >= this.interrupt.at + 180) {
+      this.interrupt = undefined;
+      this.lanternReleaseAt = -1000;
+      if (breakSeal(this.boss, this.timeMs)) this.sealBroken();
+    }
+    const { warding, held } = this.controls;
+    this.swordRise = Phaser.Math.Linear(this.swordRise, warding ? 1 : 0, Math.min(1, step / 75));
+    this.leftRise = Phaser.Math.Linear(this.leftRise, held && !warding ? 1 : 0, Math.min(1, step / 75));
+    const t = this.timeMs / 1000;
+    const move = this.script.move;
+    this.bossSprite.x = move === 'charge' ? this.chargeX
+      : 650 + Math.sin(t * 1.75) * (this.boss.phase === 1 ? 52 : 81);
+    const recoil = Math.max(0, this.recoilUntil - this.timeMs) / 570;
+    const flinch = this.interrupt ? Math.sin(Math.PI * (this.timeMs - this.interrupt.at) / 180) : 0;
+    this.bossSprite.y = 599 + Math.sin(t * 2) * 7 - (move === 'ribbon' ? 19 : 0) - recoil * 11;
+    this.bossSprite.x += recoil * 25 + flinch * 18;
+    this.bossSprite.setScale(0.32);
+    this.bossSprite.rotation = (move === 'bell' ? -0.055 : Math.sin(t * 2) * 0.017) + recoil * 0.12 + flinch * 0.10;
+    refreshSeal(this.boss, this.timeMs);
+    if (held && !warding && this.realMs >= this.nextShot) this.fire();
+    this.animateFire(step);
+    if (this.boss.hp <= 0 || this.playerHp <= 0) {
+      const win = this.playerHp > 0;
+      this.stats.timeMs = this.timeMs;
+      const save = loadSave();
+      const reward = recordBattleRewards(save, 'ghost_bride', win, Math.round(this.totalDamage), Number((this.timeMs / 1000).toFixed(1)));
+      const msg = `${settlementText(this.stats)}\n獲得信用點 +${reward.earnedCredits} ｜ 戰鬥經驗 +${reward.earnedData}`;
+      this.showPanel(win ? 'win' : 'loss', win ? '冥婚曲終' : '你被留在喜堂', msg, '重入喜堂');
+      return;
+    }
+    if (this.boss.phase === 1 && this.boss.hp <= tuning.maxBossHp / 2 && this.script.move === 'idle') {
+      this.boss.phase = 2;
+      this.orb = undefined;
+      this.isWhiteLantern = false;
+      this.interrupt = undefined;
+      startTurn(this.script, this.timeMs);
+      this.speak('既來了，\n就留下喝杯喜酒。');
+      this.lanternReleaseAt = -1000;
+      this.sfx.play('phaseTurn');
+      this.shake('unveil');
+    }
+    this.attack();
+    const pose = this.boss.seal > 0 ? 'bride' : 'bride-unveiled';
+    const elapsed = this.interrupt?.poseTime ?? (this.script.move === 'charge' ? this.chargePoseTime() : this.timeMs - this.lanternReleaseAt);
+    const blend = this.interrupt ? Math.max(0, 1 - (this.timeMs - this.interrupt.at) / 180) : 1;
+    const cast = this.liveRigs.length ? 0 : bellCastFrame(elapsed);
+    const frame = brideMotionFrame(this.timeMs - this.motionStart, this.motionStrength);
+    const texture = cast > 0 ? pose + '-cast-' + cast : frame === 0 ? pose : pose + '-motion-' + frame;
+    this.bossSprite.setTexture(texture);
+    this.bossSprite.setDisplaySize(327.68, 491.52);
+    const drawRig = this.liveRigs.length > 0 && liveCastActive(elapsed);
+    this.bossSprite.setVisible(!drawRig);
+    this.liveRigs.forEach((rig, index) => rig.draw(this.bossSprite, elapsed, drawRig && index === Number(this.boss.seal === 0), blend, flinch));
+    this.draw(t);
+    this.updateHud();
+  }
+
+  private updateHud() {
+    refreshHud({
+      bossHp: this.boss.hp, playerHp: this.playerHp, ward: this.ward.energy, phase: this.boss.phase,
+      warding: this.controls.warding, held: this.controls.held,
+    });
+  }
+
+  private drawMortuaryLights(t: number) {
+    const lg = this.lightGfx.clear();
+    const flicker = 0.85 + Math.sin(t * 3.7) * 0.08 + Math.sin(t * 8.3) * 0.07;
+    const isP2 = this.boss.phase === 2;
+    const lanternColor = isP2 ? 0xd946ef : 0xffb347;
+    // 左右義莊燭火柔光
+    for (const lx of [175, 1105]) {
+      lg.fillStyle(lanternColor, 0.10 * flicker).fillCircle(lx, 215, 130 * flicker);
+      lg.fillStyle(0xffe2a2, 0.15 * flicker).fillCircle(lx, 215, 52 * flicker);
+    }
+    // 鬼新娘背後階段光暈
+    if (this.mode === 'fight') {
+      const auraColor = this.script.move === 'charge' ? 0xd946ef : isP2 ? 0xef4444 : teal;
+      lg.fillStyle(auraColor, (this.script.move === 'charge' ? 0.18 : 0.07) * flicker)
+        .fillCircle(this.bossSprite.x, this.bossSprite.y - 240, 175);
+    }
+  }
+
+  private draw(t: number) {
+    this.drawMortuaryLights(t);
+    const fx = this.fx.clear();
+    const isP2 = this.boss.phase === 2;
+    for (const mote of this.flames) {
+      const color = isP2 && mote.phase % 2 > 1 ? teal : gold;
+      fx.fillStyle(color, 0.16 + (1 + Math.sin(t + mote.phase)) * 0.14);
+      fx.fillCircle(mote.x + Math.sin(t * 0.6 + mote.phase) * 17, mote.y - (t * (isP2 ? 15 : 9) + mote.phase) % 95, isP2 ? 2.1 : 1.5);
+    }
+    if (this.mode !== 'fight') return;
+    this.feedback.draw(t * 1000);
+    this.drawEnemyText();
+    const shot = this.shotTrail;
+    const kick = shot ? Math.max(0, (shot.until - this.timeMs) / 106) : 0;
+    const sword = this.swordPose(this.timeMs);
+    this.sword.setVisible(true).setDisplaySize(385, 257).setPosition(sword.x, sword.y).setRotation(sword.angle);
+    const hand = this.throwPose(kick);
+    this.throwHand.setVisible(true).setDisplaySize(345, 230).setPosition(hand.x, hand.y).setRotation(hand.angle);
+    if (shot && this.timeMs < shot.until) {
+      const age = 1 - (shot.until - this.timeMs) / 106;
+      const tail = Math.max(0, age - 0.32);
+      const x = Phaser.Math.Linear(shot.fromX, shot.x, age);
+      const y = Phaser.Math.Linear(shot.fromY, shot.y, age);
+      fx.lineStyle(2, gold, 0.85 * (1 - age)).lineBetween(
+        Phaser.Math.Linear(shot.fromX, shot.x, tail), Phaser.Math.Linear(shot.fromY, shot.y, tail), x, y,
+      );
+      fx.fillStyle(0xffe2a2, 0.85 * (1 - age)).fillRect(x - 3, y - 7, 6, 14);
+    }
+    drawSoulSeal(fx, this.core, this.timeMs, this.boss.coreUntil, tuning.coreMs, this.soulHitAt);
+    this.drawCoreGem(t);
+    const move = this.script.move;
+    if (move === 'bell') {
+      const bell = this.boss.seal > 0 ? this.anchor(-122, -279) : this.anchor(-136, -373);
+      for (let ring = 0; ring < 3; ring++) {
+        const spread = (t * 1.9 + ring / 3) % 1;
+        fx.lineStyle(2, gold, 0.75 * (1 - spread)).strokeEllipse(bell.x, bell.y, 26 + spread * 100, 18 + spread * 66);
+      }
+    }
+    if (move === 'ribbon') {
+      drawRibbonStrike(fx, this.anchor(90, -297), this.script.moveAt - this.timeMs, this.timeMs);
+      const counter = this.ribbonTarget();
+      if (counter) drawRibbonCounter(fx, counter, this.script.moveAt - this.timeMs, this.ribbonHits);
+    } else if (this.ribbonExit) {
+      const since = this.timeMs - this.ribbonExit.at;
+      if (since >= 180) this.ribbonExit = undefined;
+      else drawRibbonStrike(fx, this.ribbonExit, -since, this.timeMs);
+    }
+
+    // 繪製魂燈（若為白魂燈則改為蒼白冷光警示）
+    this.lanternSprite.setTint(this.isWhiteLantern ? 0xcffafe : 0xffffff);
+    if (this.orb && this.isWhiteLantern) {
+      const r = lanternRadius(this.orb, this.timeMs);
+      fx.lineStyle(3, 0xe0f2fe, 0.9).strokeCircle(this.orb.x, this.orb.y, r * 1.15);
+    }
+    const finished = drawLantern(fx, this.lanternSprite, {
+      orb: this.orb, arrival: this.lanternArrival, burst: this.lanternBurst, contact: this.guardContact,
+      timeMs: this.timeMs, realMs: this.realMs, width: W, height: H,
+    });
+    if (finished.arrival) this.lanternArrival = undefined;
+    if (finished.burst) this.lanternBurst = undefined;
+
+    // 繪製紙蝶干擾
+    for (const bf of this.butterflies) {
+      const flap = 0.5 + Math.abs(Math.sin(t * 16 + bf.phase)) * 0.5;
+      fx.fillStyle(0xe0f2fe, 0.85);
+      fx.fillTriangle(bf.x, bf.y, bf.x - 14 * flap, bf.y - 10, bf.x - 10 * flap, bf.y + 9);
+      fx.fillTriangle(bf.x, bf.y, bf.x + 14 * flap, bf.y - 10, bf.x + 10 * flap, bf.y + 9);
+      fx.lineStyle(1.5, teal, 0.7).strokeCircle(bf.x, bf.y, 18);
+    }
+
+    if (this.guardContact) {
+      if (this.realMs - this.guardContact.at >= guardEffectMs) this.guardContact = undefined;
+      else drawGuardContact(fx, this.guardContact, this.realMs);
+    }
+    if (this.impact && this.timeMs < this.impact.until) {
+      const { x, y, color, until } = this.impact;
+      const strength = Math.min(1, (until - this.timeMs) / 165);
+      fx.lineStyle(2, color, strength);
+      for (let i = 0; i < 9; i++) {
+        const angle = i * 0.698;
+        const radius = 14 + (1 - strength) * 28;
+        fx.lineBetween(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius,
+          x + Math.cos(angle) * (radius + 13), y + Math.sin(angle) * (radius + 13));
+      }
+    }
+    if (move === 'charge') {
+      const life = Phaser.Math.Clamp((this.script.moveAt - this.timeMs) / moveTable.charge.lead[this.boss.phase], 0, 1);
+      drawChargeRing(fx, this.bellPoint(this.chargePoseTime()), life, this.timeMs, this.bellHits, this.breakHits);
+    }
+    const burst = (this.timeMs - this.chargeBurstAt) / 430;
+    if (burst >= 0 && burst < 1) {
+      fx.fillStyle(0x2e1743, (1 - burst) * 0.46).fillRect(0, 0, W, H);
+      fx.lineStyle(10 * (1 - burst) + 2, 0xd45a8f, (1 - burst) * 0.86)
+        .strokeCircle(W / 2, H * 0.48, 32 + burst * W * 0.7);
+    }
+    const cursor = this.sights.clear();
+    const { x, y } = this.aim;
+    const hit = this.aimHit;
+    const confirmed = !!hit && hit.until > this.timeMs && Math.hypot(x - hit.x, y - hit.y) < 20;
+    drawCombatSight(cursor, this.throwOrigin(kick), this.aim, this.classifyAim(x, y),
+      !this.controls.warding && (this.controls.held || this.timeMs < this.aimGuideUntil), confirmed);
+  }
+
+  private drawCoreGem(t: number) {
+    const remaining = this.boss.coreUntil - this.timeMs;
+    if (!this.boss.coreUntil || remaining <= -240) {
+      this.soulCore.setVisible(false);
+      return;
+    }
+    const { x, y } = this.core;
+    const hit = Math.max(0, 1 - (this.timeMs - this.soulHitAt) / 180);
+    const reveal = Phaser.Math.Clamp((tuning.coreMs - remaining) / 215, 0, 1);
+    const fade = Phaser.Math.Clamp(1 + remaining / 240, 0, 1);
+    const size = (34 + 39 * Phaser.Math.Easing.Back.Out(reveal) + hit * 8) * (0.38 + 0.62 * fade);
+    const shear = Math.sin(t * 3.2) * 0.09;
+    this.soulCore.setVisible(true).setPosition(x, y + (1 - reveal) * 9)
+      .setDisplaySize(size * (1 + shear), size).setRotation(this.bossSprite.rotation + shear * 0.65)
+      .setAlpha(Math.min(1, fade * (0.46 + reveal * 0.54)))
+      .setTint(remaining < 750 ? 0xffdfae : 0xffffff);
+  }
+}

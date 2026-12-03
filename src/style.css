@@ -1041,3 +1041,139 @@ html, body {
   line-height: 1.8;
   font-size: 15px;
 }
+
+/* === 特別關卡：陰婚夜宴（鬼新娘）介面樣式 === */
+.gb-stage-root {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 40;
+  font-family: "Microsoft JhengHei", sans-serif;
+}
+.gb-stage-root.hidden {
+  display: none;
+}
+.gb-hud {
+  position: fixed;
+  top: 12px;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  background: rgba(16, 12, 18, 0.78);
+  border: 1px solid rgba(255, 207, 122, 0.28);
+  border-radius: 10px;
+  pointer-events: auto;
+}
+.gb-hud[hidden], .gb-panel[hidden], .gb-touch[hidden] {
+  display: none;
+}
+.gb-bar-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #fde68a;
+  font-size: 13px;
+  font-weight: 700;
+}
+.gb-bar-group progress {
+  width: 118px;
+  height: 10px;
+  accent-color: #ef4444;
+}
+#gb-ward {
+  accent-color: #2dd4bf;
+}
+#gb-hp {
+  accent-color: #fb7185;
+}
+.gb-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 207, 122, 0.16);
+  color: #ffcf7a;
+  font-size: 12px;
+}
+.gb-actions {
+  display: flex;
+  gap: 6px;
+}
+.gb-panel {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(440px, 90vw);
+  padding: 24px;
+  background: rgba(18, 12, 18, 0.92);
+  border: 1.5px solid rgba(255, 207, 122, 0.45);
+  border-radius: 14px;
+  color: #fef3c7;
+  text-align: center;
+  pointer-events: auto;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+}
+.gb-panel h2 {
+  margin: 0 0 10px;
+  color: #ffcf7a;
+}
+.gb-panel p {
+  margin: 0 0 16px;
+  white-space: pre-line;
+  line-height: 1.6;
+  color: #e2e8f0;
+  font-size: 14px;
+}
+.gb-panel-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+.gb-touch {
+  position: fixed;
+  inset: auto 16px 18px 16px;
+  display: none;
+  justify-content: space-between;
+  align-items: flex-end;
+  pointer-events: none;
+}
+body.screen-controls .gb-touch:not([hidden]) {
+  display: flex;
+}
+.gb-touch-aim {
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  border: 2px dashed rgba(255, 207, 122, 0.45);
+  background: rgba(16, 12, 18, 0.4);
+  color: rgba(255, 207, 122, 0.75);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  pointer-events: auto;
+  touch-action: none;
+}
+.gb-touch-buttons {
+  display: flex;
+  gap: 12px;
+  pointer-events: auto;
+}
+.gb-touch-btn {
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  border: 2px solid #ffcf7a;
+  background: rgba(180, 83, 9, 0.72);
+  color: #fff;
+  font-weight: 700;
+  touch-action: none;
+}
+.gb-touch-btn.gb-guard {
+  border-color: #2dd4bf;
+  background: rgba(15, 118, 110, 0.72);
+}

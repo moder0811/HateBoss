@@ -834,6 +834,12 @@ export class BattleScene extends Phaser.Scene {
     });
 
     document.getElementById('wheelToggleBtn')?.addEventListener('click', () => this.toggleWeaponWheel());
+    document.getElementById('launchGhostBrideBtn')?.addEventListener('click', () => {
+      this.audio.stopBgm();
+      this.started = false;
+      this.scene.start('GhostBrideScene');
+    });
+
     document.getElementById('deployBtn')?.addEventListener('click', () => {
       const val = (document.getElementById('bossInput') as HTMLInputElement | null)?.value ?? '';
       if (window.matchMedia('(pointer: coarse)').matches) {
@@ -1565,7 +1571,7 @@ export class BattleScene extends Phaser.Scene {
     const ammo = this.magAmmo[w.id] ?? 0;
     if (ammo <= 0) {
       this.isReloading = true;
-      this.reloadTimer = w.reloadSec * 1.5;
+      this.reloadTimer = w.reloadSec * 0.9;
       this.audio.playReloadClick();
       this.spawnFloatingText(this.aimX, this.aimY - 24, '彈匣打空！慢速裝填...', '#fbbf24');
       return;
@@ -2386,8 +2392,7 @@ export class BattleScene extends Phaser.Scene {
       const showReload =
         this.currentWeapon.id !== 'melee' &&
         !this.isReloading &&
-        ammo < this.currentWeapon.magSize &&
-        ammo <= Math.ceil(this.currentWeapon.magSize * 0.35);
+        ammo < this.currentWeapon.magSize;
       reloadBtn.classList.toggle('hidden', !showReload);
     }
   }
@@ -2398,7 +2403,7 @@ export class BattleScene extends Phaser.Scene {
     const ammo = this.magAmmo[w.id] ?? 0;
     if (ammo >= w.magSize) return;
     this.isReloading = true;
-    this.reloadTimer = w.reloadSec;
+    this.reloadTimer = w.reloadSec * 0.65;
     this.audio.playReloadClick();
     this.spawnFloatingText(this.aimX, this.aimY - 20, '⚡ 戰術快換中!', '#38bdf8');
   }

@@ -140,7 +140,10 @@
             <span>軍火商店</span>
           </button>
         </div>
-        <button id="deployBtn" class="primary-btn">拔槍開戰 / DEPLOY</button>
+        <div style="display:flex;gap:8px;">
+          <button id="deployBtn" class="primary-btn" style="flex:1;">拔槍開戰 / DEPLOY</button>
+          <button id="launchGhostBrideBtn" type="button" class="secondary-btn" style="border-color:#f43f5e;color:#fda4af;font-weight:700;padding:0 14px;">特別關卡：陰婚夜宴（鬼新娘）</button>
+        </div>
       </div>
     </div>
 
@@ -209,6 +212,50 @@
           <button id="backMenuBtn" class="secondary-btn">更換目標</button>
         </div>
       </div>
+    </div>
+
+    <!-- 特別關卡：陰婚夜宴（鬼新娘）專屬介面 -->
+    <div id="gbStageRoot" class="gb-stage-root hidden">
+      <div id="gb-hud" class="gb-hud gb-fight" hidden>
+        <div class="gb-bar-group">
+          <span class="gb-label">鬼新娘</span>
+          <progress id="gb-boss" max="2400" value="2400"></progress>
+          <span id="gb-phase" class="gb-pill">一階</span>
+        </div>
+        <div class="gb-bar-group">
+          <span class="gb-label">氣血</span>
+          <progress id="gb-hp" max="100" value="100"></progress>
+          <span class="gb-label">護身符</span>
+          <progress id="gb-ward" max="32" value="32"></progress>
+          <span id="gb-stance" class="gb-pill">待命</span>
+        </div>
+        <div class="gb-actions">
+          <button id="gb-input-mode" type="button" class="secondary-btn">螢幕操作</button>
+          <button id="gb-mute" type="button" class="secondary-btn" aria-pressed="false">聲音開啟</button>
+          <button id="gb-touch-pause" type="button" class="secondary-btn">暫停</button>
+          <button id="gb-back-menu" type="button" class="secondary-btn">返回選單</button>
+        </div>
+      </div>
+
+      <div id="gb-panel" class="gb-panel">
+        <h2 id="gb-title">《陰婚夜宴》鬼新娘</h2>
+        <p id="gb-description"></p>
+        <div class="gb-panel-actions">
+          <button id="gb-theme-preview" type="button" class="secondary-btn">試聽配樂</button>
+          <button id="gb-action" type="button" class="primary-btn">踏入喜堂</button>
+        </div>
+      </div>
+
+      <div id="gb-touch" class="gb-touch gb-fight" hidden>
+        <div id="gb-touch-aim" class="gb-touch-aim">拖曳瞄準</div>
+        <div class="gb-touch-buttons">
+          <button id="gb-touch-fire" type="button" class="gb-touch-btn">擲符</button>
+          <button id="gb-touch-guard" type="button" class="gb-touch-btn gb-guard">格擋</button>
+        </div>
+      </div>
+
+      <audio id="gb-music-title" src="ghost-bride/audio/ghost-bride-title.wav" loop preload="none"></audio>
+      <audio id="gb-music-battle" src="ghost-bride/audio/ghost-bride-battle.wav" loop preload="none"></audio>
     </div>
   </div>
 

@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import './style.css';
 import { BattleScene } from './scenes/BattleScene';
+import { GhostBrideScene } from './scenes/GhostBrideScene';
 
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
@@ -12,7 +13,7 @@ const config: Phaser.Types.Core.GameConfig = {
     width: window.innerWidth,
     height: window.innerHeight,
   },
-  scene: [BattleScene],
+  scene: [BattleScene, GhostBrideScene],
 };
 
 new Phaser.Game(config);
