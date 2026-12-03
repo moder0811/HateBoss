@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { PersonaDef } from '../data/personas';
+import { BossMeshRig } from './BossMeshRig';
 
 export type BossAiState =
   | 'PATROL'
@@ -48,6 +49,7 @@ export class BossEntity {
   public readonly root: Phaser.GameObjects.Container;
   public readonly bodyContainer: Phaser.GameObjects.Container;
   public readonly bodySprite: Phaser.GameObjects.Image;
+  public readonly meshRig: BossMeshRig | null = null;
   public readonly faceOverlay: Phaser.GameObjects.Image | null = null;
   public readonly puppetHead: Phaser.GameObjects.Image | null = null;
   public readonly auraGraphics: Phaser.GameObjects.Graphics;
@@ -149,6 +151,12 @@ export class BossEntity {
     const scale = targetHeight / this.bodySprite.height;
     this.bodySprite.setScale(scale);
     this.bodyContainer.add(this.bodySprite);
+
+    if (scene.game.renderer.type === Phaser.WEBGL && scene.textures.exists(torsoKey)) {
+      this.meshRig = new BossMeshRig(scene, torsoKey, scale);
+      this.bodyContainer.add(this.meshRig.mesh);
+      this.bodySprite.setVisible(false);
+    }
 
     if (persona.puppet && scene.textures.exists(persona.puppet.leftArmTexture) && scene.textures.exists(persona.puppet.rightArmTexture)) {
       this.leftArm.removeAll(true);
@@ -442,7 +450,12 @@ export class BossEntity {
 
     this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
     this.hitTilt = Phaser.Math.Linear(this.hitTilt, 0, Math.min(1, dt * 10));
-    this.bodySprite.alpha = this.hitFlashTimer > 0 ? 0.68 : 1;
+    const bodyAlpha = this.hitFlashTimer > 0 ? 0.68 : 1;
+    this.bodySprite.alpha = bodyAlpha;
+    if (this.meshRig) {
+      this.meshRig.mesh.alpha = bodyAlpha;
+      this.meshRig.update(dt, timeSec, this.aiState, this.phase);
+    }
 
     if (this.puppetHead && this.persona.puppet) {
       const targetHead =
@@ -759,7 +772,7 @@ export class BossEntity {
     });
   }
 
-  public applyDamage(amount: number, hitX: number, postureGain = 0): { actualDamage: number; staggeredNow: boolean } {
+  public applyDamage(amount: number, hitX: number, postureGain = 0, hitY?: number): { actualDamage: number; staggeredNow: boolean } {
     if (this.aiState === 'DEFEATED') return { actualDamage: 0, staggeredNow: false };
 
     if (this.aiState === 'REFLECT_SHIELD') {
@@ -782,6 +795,13 @@ export class BossEntity {
     this.hp = Math.max(0, this.hp - actualDamage);
     this.hitFlashTimer = 0.08;
     this.hitTilt = hitX >= this.root.x ? -0.09 : 0.09;
+
+    if (this.meshRig) {
+      const invScale = 1 / Math.max(0.2, this.root.scale);
+      const lx = (hitX - this.root.x) * invScale;
+      const ly = ((hitY ?? this.root.y) - this.root.y) * invScale;
+      this.meshRig.triggerImpact(lx, ly, Math.min(1.5, 0.55 + actualDamage / 90));
+    }
 
     if (Math.random() < 0.14) {
       this.setSpeech(this.persona.hitQuotes[Math.floor(Math.random() * this.persona.hitQuotes.length)], 1.8);

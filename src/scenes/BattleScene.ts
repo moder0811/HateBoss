@@ -136,6 +136,8 @@ export class BattleScene extends Phaser.Scene {
   private bgImage: Phaser.GameObjects.Image | null = null;
   private bgFallbackRect: Phaser.GameObjects.Rectangle | null = null;
   private gridGfx!: Phaser.GameObjects.Graphics;
+  private ambientGfx!: Phaser.GameObjects.Graphics;
+  private ambientMotes: Array<{ x: number; y: number; r: number; speed: number; phase: number }> = [];
   private coverOverlay!: Phaser.GameObjects.Rectangle;
   private vignetteGfx!: Phaser.GameObjects.Graphics;
   private weaponGfx!: Phaser.GameObjects.Container;
@@ -256,6 +258,14 @@ export class BattleScene extends Phaser.Scene {
 
     this.gridGfx = this.add.graphics();
     this.redrawGrid(width, height);
+    this.ambientGfx = this.add.graphics().setDepth(4).setBlendMode(Phaser.BlendModes.ADD);
+    this.ambientMotes = Array.from({ length: 26 }, (_, i) => ({
+      x: Math.random() * width,
+      y: Math.random() * height,
+      r: 1.4 + (i % 4) * 0.75,
+      speed: 14 + (i % 5) * 8,
+      phase: i * 0.7,
+    }));
 
     this.coverOverlay = this.add.rectangle(width / 2, height - 46, width + 140, 108, 0x18181b, 0.9).setDepth(20);
     this.coverOverlay.setStrokeStyle(3, 0x38bdf8, 0.6);
@@ -542,6 +552,7 @@ export class BattleScene extends Phaser.Scene {
     document.getElementById('mudraModal')?.classList.add('hidden');
     document.getElementById('mudraBtn')?.classList.toggle('hidden', persona.id !== 'jiangshi_young');
     this.started = true;
+    this.audio.startBgm();
     document.getElementById('tacticalBanner')?.classList.add('hidden');
 
     for (const w of WEAPONS) {
@@ -1280,15 +1291,17 @@ export class BattleScene extends Phaser.Scene {
 
       if (isPerfect) {
         this.parryCount++;
-        this.hitStopTimer = 0.075;
+        // 強化 Hitstop 頓幀（對齊 155ms 精準格擋定格張力）
+        this.hitStopTimer = 0.155;
         this.playerSp = Math.min(this.maxPlayerSp, this.playerSp + 28);
         this.audio.playParryClang();
         this.spawnComicSfx(p.x + (p.x < this.scale.width / 2 ? -95 : 95), p.y - 30, 'メメタァ!!', '#fde047', -12, 34);
-        this.cameras.main.shake(120, 0.012);
+        this.cameras.main.shake(140, 0.014);
         this.spawnShieldEffect(hitX, hitY, 'parry');
         this.spawnFloatingText(hitX, hitY - 34, '⚡ 完美彈返 +28 防護罩', '#facc15');
         this.spawnReflectedBolt(hitX, hitY, postureAdd);
       } else {
+        this.hitStopTimer = 0.065;
         this.playerSp = Math.max(0, this.playerSp - 16);
         this.audio.playShieldBlock();
         this.cameras.main.shake(70, 0.005);
@@ -1314,6 +1327,23 @@ export class BattleScene extends Phaser.Scene {
     g.lineStyle(1.8, 0xe0f2fe, 0.75);
     g.strokeCircle(x, y, radius * 0.72);
 
+    // 8 向能量放射光束（借鑑 GuardContact 接觸張力）
+    if (mode !== 'open') {
+      const rays = 8;
+      for (let i = 0; i < rays; i++) {
+        const ang = 0.19 + (i * Math.PI * 2) / rays;
+        const inner = radius * 0.9;
+        const outer = radius + (isParry ? 56 : 32);
+        g.lineStyle(isParry ? 3 : 2, color, 0.92);
+        g.lineBetween(
+          x + Math.cos(ang) * inner,
+          y + Math.sin(ang) * inner,
+          x + Math.cos(ang) * outer,
+          y + Math.sin(ang) * outer
+        );
+      }
+    }
+
     this.tweens.add({
       targets: g,
       scale: isParry ? 1.38 : 1.16,
@@ -1322,18 +1352,22 @@ export class BattleScene extends Phaser.Scene {
       onComplete: () => g.destroy(),
     });
 
-    if (isParry) {
-      for (let i = 0; i < 14; i++) {
-        const ang = Math.random() * Math.PI * 2;
-        const spd = 80 + Math.random() * 140;
-        const spark = this.add.circle(x, y, 3.5, 0xfef08a, 1).setDepth(36);
+    if (mode !== 'open') {
+      const shardCount = isParry ? 18 : 10;
+      for (let i = 0; i < shardCount; i++) {
+        const ang = i * 2.39996;
+        const spd = (isParry ? 95 : 65) + (i % 5) * 26;
+        const shardColor = i % 3 === 0 ? 0xfef08a : isParry ? 0x82f9d1 : 0x38bdf8;
+        const shard = this.add.triangle(x, y, 0, -5, 4, 4, -4, 4, shardColor, 0.95).setDepth(36);
         this.tweens.add({
-          targets: spark,
-          x: x + Math.cos(ang) * spd * 0.25,
-          y: y + Math.sin(ang) * spd * 0.25,
+          targets: shard,
+          x: x + Math.cos(ang) * spd,
+          y: y + Math.sin(ang) * spd + 22,
+          angle: (i % 2 === 0 ? 1 : -1) * 240,
           alpha: 0,
-          duration: 240,
-          onComplete: () => spark.destroy(),
+          duration: isParry ? 340 : 240,
+          ease: 'Cubic.Out',
+          onComplete: () => shard.destroy(),
         });
       }
     }
@@ -1483,9 +1517,28 @@ export class BattleScene extends Phaser.Scene {
     this.updateMinions(dt);
     this.updateProjectiles(dt, timeSec);
     this.updateRedCircles(dt);
+    this.drawAmbientMotes(dt, timeSec, width, height);
     this.drawVignette(timeSec);
     this.drawCrosshair();
     this.syncHud();
+  }
+
+  private drawAmbientMotes(dt: number, timeSec: number, width: number, height: number): void {
+    this.ambientGfx.clear();
+    const isP2 = this.boss.phase === 2;
+    const color = isP2 ? this.boss.persona.accentColor : 0x94a3b8;
+    const speedMult = isP2 ? 1.85 : 1.0;
+    for (const m of this.ambientMotes) {
+      m.y -= m.speed * speedMult * dt;
+      m.x += Math.sin(timeSec * 1.4 + m.phase) * 12 * dt;
+      if (m.y < -10) {
+        m.y = height + 10;
+        m.x = Math.random() * width;
+      }
+      const alpha = (0.18 + Math.abs(Math.sin(timeSec * 2 + m.phase)) * 0.25) * (isP2 ? 1.3 : 1);
+      this.ambientGfx.fillStyle(color, Math.min(0.6, alpha));
+      this.ambientGfx.fillCircle(m.x, m.y, m.r);
+    }
   }
 
   private drawVignette(timeSec: number): void {
@@ -1663,7 +1716,7 @@ export class BattleScene extends Phaser.Scene {
       const isCoreHit = this.boss.coreExposedTimer > 0 && Math.abs(hx - this.boss.root.x) <= 44 * bScale;
       const upgradedDmg = Math.round(w.damage * getDamageMult(this.saveData));
       const baseDmg = isStaggered ? Math.round(upgradedDmg * w.staggerMult) : upgradedDmg;
-      const res = this.boss.applyDamage(baseDmg, hx, w.id === 'plasma' ? 12 : 4);
+      const res = this.boss.applyDamage(baseDmg, hx, w.id === 'plasma' ? 12 : 4, hy);
       this.totalDamage += res.actualDamage;
       this.playerSp = Math.min(this.maxPlayerSp, this.playerSp + w.spGainOnHit);
       this.spawnHitSpark(hx, hy, isCoreHit ? 0xf472b6 : isStaggered ? 0xfacc15 : 0xffffff);
@@ -1907,6 +1960,7 @@ export class BattleScene extends Phaser.Scene {
 
   private handlePhase2(): void {
     // 轉階段不顯示遮擋主畫面的文字描述，改用視覺震動＋JoJo 漫畫擬聲詞演出
+    this.audio.setBgmPhase(2);
     this.audio.playWarningBeep();
     this.cameras.main.flash(180, 147, 51, 234);
     this.cameras.main.shake(170, 0.011);
@@ -2207,6 +2261,14 @@ export class BattleScene extends Phaser.Scene {
     }
 
     this.redrawGrid(width, height);
+    this.ambientGfx = this.add.graphics().setDepth(4).setBlendMode(Phaser.BlendModes.ADD);
+    this.ambientMotes = Array.from({ length: 26 }, (_, i) => ({
+      x: Math.random() * width,
+      y: Math.random() * height,
+      r: 1.4 + (i % 4) * 0.75,
+      speed: 14 + (i % 5) * 8,
+      phase: i * 0.7,
+    }));
     this.coverOverlay.setPosition(width / 2, this.inCover ? height - 46 : height + 44);
     this.coverOverlay.setSize(width + 140, 108);
 
@@ -2395,6 +2457,7 @@ export class BattleScene extends Phaser.Scene {
 
   private finishBattle(victory: boolean): void {
     this.started = false;
+    this.audio.stopBgm();
     const elapsedNum = Number(this.battleElapsedSec.toFixed(1));
     const elapsed = elapsedNum.toFixed(1);
     const rewards = recordBattleRewards(this.saveData, this.selectedPersonaId, victory, this.totalDamage, elapsedNum);
@@ -2406,7 +2469,6 @@ export class BattleScene extends Phaser.Scene {
           ? '<div style="color:#f472b6;margin-top:6px;">「好啦…看在你這麼認真哄我的份上，這次就原諒你！晚上吃火鍋！」</div>'
           : '<div style="color:#fda4af;margin-top:6px;">「自己去旁邊想清楚錯在哪再來找我！（提示：優先打爆冷戰結界儀）」</div>'
         : '';
-
     (document.getElementById('resultTitle') as HTMLElement).textContent = victory
       ? `${this.boss.persona.title}擊破！壓力徹底釋放！`
       : '體力歸零！被職場壓力淹沒';

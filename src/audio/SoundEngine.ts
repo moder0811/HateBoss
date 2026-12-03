@@ -6,6 +6,9 @@ export class SoundEngine {
   private compressor: DynamicsCompressorNode | null = null;
   private masterGain: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
+  private bgmTimer: number | null = null;
+  private bgmStep = 0;
+  private bgmPhase: 1 | 2 = 1;
   public muted = false;
 
   public init(): void {
@@ -144,5 +147,44 @@ export class SoundEngine {
 
   public playPlayerHurt(): void {
     this.playTone('sawtooth', 190, 65, 0.22, 0.45);
+  }
+
+  /**
+   * 啟動 Web Audio 程序化戰場 BGM（Phase 1 緊湊節拍 / Phase 2 雙倍速高壓）
+   */
+  public startBgm(): void {
+    this.init();
+    this.stopBgm();
+    this.bgmStep = 0;
+    this.bgmPhase = 1;
+    const bassNotes = [55, 55, 65.4, 55, 73.4, 55, 61.7, 49];
+    this.bgmTimer = window.setInterval(() => {
+      if (this.muted || !this.ctx || !this.compressor || this.ctx.state !== 'running') return;
+      const step = this.bgmStep++;
+      const freq = bassNotes[step % bassNotes.length] * (this.bgmPhase === 2 ? 1.06 : 1);
+      // 低音脈衝
+      if (step % 2 === 0 || this.bgmPhase === 2) {
+        this.playTone('sawtooth', freq, freq * 0.94, 0.14, this.bgmPhase === 2 ? 0.085 : 0.065);
+      }
+      // 戰術 Hi-Hat 節拍
+      if (step % 2 === 1) {
+        this.playNoise(0.035, 6200, 3800, this.bgmPhase === 2 ? 0.06 : 0.035);
+      }
+      // Phase 2 高壓琶音點綴
+      if (this.bgmPhase === 2 && step % 4 === 2) {
+        this.playTone('triangle', freq * 4, freq * 3, 0.08, 0.045);
+      }
+    }, 175);
+  }
+
+  public setBgmPhase(phase: 1 | 2): void {
+    this.bgmPhase = phase;
+  }
+
+  public stopBgm(): void {
+    if (this.bgmTimer !== null) {
+      window.clearInterval(this.bgmTimer);
+      this.bgmTimer = null;
+    }
   }
 }
