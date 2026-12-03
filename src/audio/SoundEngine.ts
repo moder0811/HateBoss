@@ -8,7 +8,7 @@ export class SoundEngine {
   private noiseBuffer: AudioBuffer | null = null;
   private bgmTimer: number | null = null;
   private bgmStep = 0;
-  private bgmPhase: 1 | 2 = 1;
+  private bgmPhase: 1 | 2 | 3 = 1;
   public muted = false;
 
   public init(): void {
@@ -177,7 +177,7 @@ export class SoundEngine {
     }, 175);
   }
 
-  public setBgmPhase(phase: 1 | 2): void {
+  public setBgmPhase(phase: 1 | 2 | 3): void {
     this.bgmPhase = phase;
   }
 

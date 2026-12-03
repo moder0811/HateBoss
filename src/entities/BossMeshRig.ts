@@ -134,7 +134,7 @@ export class BossMeshRig {
     });
   }
 
-  public update(dt: number, timeSec: number, aiState: BossAiState, phase: 1 | 2): void {
+  public update(dt: number, timeSec: number, aiState: BossAiState, phase: 1 | 2 | 3): void {
     // 更新受擊阻尼波生命週期
     for (let i = this.ripples.length - 1; i >= 0; i--) {
       this.ripples[i].elapsed += dt;
@@ -178,8 +178,8 @@ export class BossMeshRig {
     this.curLean += (targetLean - this.curLean) * lerpRate;
     this.curCrouch += (targetCrouch - this.curCrouch) * lerpRate;
 
-    const breatheSpeed = phase === 2 ? 4.8 : 3.4;
-    const breatheAmp = phase === 2 ? 0.022 : 0.014;
+    const breatheSpeed = phase >= 2 ? 4.8 : 3.4;
+    const breatheAmp = phase >= 2 ? 0.022 : 0.014;
     const breathe = Math.sin(timeSec * breatheSpeed) * breatheAmp;
     const hemSway = Math.sin(timeSec * 2.7) * 0.022 * this.texW;
 
