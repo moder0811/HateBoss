@@ -540,6 +540,8 @@ html, body {
 
 .modal-card {
   width: min(520px, 92vw);
+  max-height: 92dvh;
+  overflow-y: auto;
   margin: auto;
   background: #18181b;
   border: 1px solid rgba(255, 255, 255, 0.18);
