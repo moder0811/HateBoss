@@ -11,6 +11,7 @@ export const getGbUi = () => ({
   backMenu: element<HTMLButtonElement>('gb-back-menu'),
   mute: element<HTMLButtonElement>('gb-mute'),
   themePreview: element<HTMLButtonElement>('gb-theme-preview'),
+  winView: element<HTMLButtonElement>('gb-win-view'),
   phase: element('gb-phase'),
   boss: element<HTMLProgressElement>('gb-boss'),
   ward: element<HTMLProgressElement>('gb-ward'),
@@ -61,9 +62,17 @@ export function showFightHud(visible: boolean) {
 }
 
 /** 顯示標題、暫停或結算面板，並把焦點放到主要按鈕，方便直接按 Enter。 */
-export function showPanelText(title: string, description: string, action: string) {
+export function showPanelText(title: string, description: string, action: string, isWin = false) {
   const ui = getGbUi();
   if (ui.themePreview) ui.themePreview.hidden = true;
+  if (ui.winView) {
+    ui.winView.hidden = !isWin;
+    ui.winView.textContent = '切換背面視角';
+  }
+  if (ui.panel) {
+    ui.panel.classList.toggle('gb-win-panel', isWin);
+    ui.panel.classList.remove('gb-win-rear');
+  }
   showFightHud(false);
   if (ui.title) ui.title.textContent = title;
   if (ui.description) ui.description.textContent = description;

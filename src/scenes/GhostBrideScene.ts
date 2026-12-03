@@ -312,13 +312,21 @@ export class GhostBrideScene extends Phaser.Scene {
       this.scene.start('BattleScene');
     };
 
+    const onWinView = () => {
+      if (!ui.panel || !ui.winView) return;
+      const rear = ui.panel.classList.toggle('gb-win-rear');
+      ui.winView.textContent = rear ? '切換正面視角' : '切換背面視角';
+    };
+
     ui.action?.addEventListener('click', onAction);
     ui.themePreview?.addEventListener('click', onPreview);
+    ui.winView?.addEventListener('click', onWinView);
     ui.mute?.addEventListener('click', onMute);
     ui.backMenu?.addEventListener('click', onBackMenu);
     this.boundCleanup.push(() => {
       ui.action?.removeEventListener('click', onAction);
       ui.themePreview?.removeEventListener('click', onPreview);
+      ui.winView?.removeEventListener('click', onWinView);
       ui.mute?.removeEventListener('click', onMute);
       ui.backMenu?.removeEventListener('click', onBackMenu);
     });
@@ -464,7 +472,7 @@ export class GhostBrideScene extends Phaser.Scene {
     this.lanternSprite.setVisible(false);
     this.soulCore.setVisible(false);
     this.accent.setVisible(false);
-    showPanelText(title, description, action);
+    showPanelText(title, description, action, mode === 'win');
   }
 
   private shake(kind: keyof typeof shakeTable) {
