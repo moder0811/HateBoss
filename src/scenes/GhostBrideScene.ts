@@ -145,6 +145,11 @@ export class GhostBrideScene extends Phaser.Scene {
   private elementalBursts: ElementalBurst[] = [];
   private ultExplosion?: UltimateExplosionFx;
   private defeatAnimating = false;
+  private secondOrb?: Orb;
+  private windMarkedUntil = -10000;
+  private hintWhiteShown = false;
+  private hintUltShown = false;
+  private hintCoreShown = false;
 
   constructor() {
     super({ key: 'GhostBrideScene' });
@@ -403,6 +408,9 @@ export class GhostBrideScene extends Phaser.Scene {
     this.elementalBursts = [];
     this.ultExplosion = undefined;
     this.defeatAnimating = false;
+    this.secondOrb = undefined;
+    this.windMarkedUntil = -10000;
+    this.hintWhiteShown = this.hintUltShown = this.hintCoreShown = false;
     this.bossSprite.setAlpha(1);
     this.boss = createEnemy();
     this.script = createScript();
@@ -604,7 +612,8 @@ export class GhostBrideScene extends Phaser.Scene {
 
   private classifyAim(x: number, y: number): AimTarget {
     const ribbon = this.ribbonTarget();
-    if (ribbon && inEllipse(x, y, ribbon.x, ribbon.y, 47, 47)) return 'ribbon';
+    const ribbonRadius = document.body.classList.contains('screen-controls') ? 58 : 47;
+    if (ribbon && inEllipse(x, y, ribbon.x, ribbon.y, ribbonRadius, ribbonRadius)) return 'ribbon';
     if (this.script.move === 'charge') {
       const bell = this.bellPoint(this.chargePoseTime());
       if (this.timeMs < this.script.moveAt && inEllipse(x, y, bell.x, bell.y, 40, 40)) return 'bell';
@@ -790,17 +799,28 @@ export class GhostBrideScene extends Phaser.Scene {
       const previousSeal = this.boss.seal;
       shootEnemy(this.boss, 'seal', this.timeMs);
       if (element === 'fire' && this.boss.seal > 0) shootEnemy(this.boss, 'seal', this.timeMs);
+      if (element === 'fire' && this.timeMs < this.windMarkedUntil && this.boss.seal > 0) {
+        shootEnemy(this.boss, 'seal', this.timeMs);
+        this.windMarkedUntil = -10000;
+        this.spawnComicSfx(x, y - 36, '風助火勢!!', '#fb923c', -10, 32);
+      }
       this.feedback.number(x, y, previousSeal - this.boss.seal, 'veil', this.timeMs);
       if (this.boss.seal === 0) this.sealBroken();
       else this.spark(x, y, spec.color);
     } else if (target === 'core' || target === 'body') {
+      if (element === 'wind') this.windMarkedUntil = this.timeMs + 4000;
       const rawDamage = shootEnemy(this.boss, target, this.timeMs);
-      const bonus = element === 'basic' ? Math.round(rawDamage * 0.72) - rawDamage : 0;
-      const damage = Math.max(0, rawDamage + bonus);
-      if (bonus < 0) this.boss.hp = Math.min(tuning.maxBossHp, this.boss.hp - bonus);
-      if (damage > 0) {
-        this.totalDamage += damage;
-        this.feedback.number(x, y, damage, target === 'core' ? 'core' : 'boss', this.timeMs);
+      let finalDamage = element === 'basic' ? Math.round(rawDamage * 0.72) : rawDamage;
+      if (element === 'fire' && this.timeMs < this.windMarkedUntil && rawDamage > 0) {
+        finalDamage = Math.round(rawDamage * 1.6);
+        this.windMarkedUntil = -10000;
+        this.spawnComicSfx(x + 40, y - 34, '風助火勢!!', '#fb923c', -8, 32);
+      }
+      const diff = finalDamage - rawDamage;
+      if (diff !== 0) this.boss.hp = Phaser.Math.Clamp(this.boss.hp - diff, 0, tuning.maxBossHp);
+      if (finalDamage > 0) {
+        this.totalDamage += finalDamage;
+        this.feedback.number(x, y, finalDamage, target === 'core' ? 'core' : 'boss', this.timeMs);
         if (target === 'body') this.reactToAim(x, y);
         else this.soulHitAt = this.timeMs;
       }
@@ -853,6 +873,10 @@ export class GhostBrideScene extends Phaser.Scene {
     this.sfx.play('unveil');
     this.shake('unveil');
     this.hitStop(hitStopMs.unveil);
+    if (!this.hintCoreShown) {
+      this.hintCoreShown = true;
+      this.spawnComicSfx(650, 175, '紅蓋頭已破・瞄準玉佩靈核!', '#82f9d1', 0, 26);
+    }
   }
 
   private triggerBrideMotion(strength: number) {
@@ -967,7 +991,14 @@ export class GhostBrideScene extends Phaser.Scene {
       this.lanternToggle++;
       this.isWhiteLantern = phase === 2 && this.lanternToggle % 2 === 0;
       this.showAccent(this.isWhiteLantern ? '白魂燈・勿射!' : '叮鈴——');
+      if (this.isWhiteLantern && !this.hintWhiteShown) {
+        this.hintWhiteShown = true;
+        this.spawnComicSfx(x, y - 48, '白燈勿射・橫劍格擋!', '#e0f2fe', -5, 24);
+      }
       this.orb = { x, y, fromX: x, fromY: y, born: this.timeMs, duration: scriptTiming.lanternFlightMs[phase] };
+      if (phase === 2 && this.boss.hp <= tuning.maxBossHp * 0.25) {
+        this.secondOrb = { x: x + 70, y: y - 16, fromX: x + 70, fromY: y - 16, born: this.timeMs, duration: scriptTiming.lanternFlightMs[phase] + 180 };
+      }
       this.sfx.play('lanternRelease');
     }
     if (due === 'bell' || due === 'ribbon') this.damage(moveTable[due].damage, due);
@@ -985,6 +1016,17 @@ export class GhostBrideScene extends Phaser.Scene {
         this.orb = undefined;
         this.isWhiteLantern = false;
         if (!this.controls.warding) this.lanternArrival = { x: orb.x, y: orb.y, at: this.timeMs };
+        this.damage(moveTable.lantern.damage, 'lantern');
+      }
+    }
+    if (this.secondOrb) {
+      const sOrb = this.secondOrb;
+      const t2 = Math.min(1, (this.timeMs - sOrb.born) / sOrb.duration);
+      const path2 = lanternPath(sOrb, t2, W, H);
+      sOrb.x = W - path2.x;
+      sOrb.y = path2.y;
+      if (t2 === 1) {
+        this.secondOrb = undefined;
         this.damage(moveTable.lantern.damage, 'lantern');
       }
     }
@@ -1049,6 +1091,10 @@ export class GhostBrideScene extends Phaser.Scene {
     this.timeMs += step;
     if (!this.gesture.active) {
       this.spirit = Math.min(100, this.spirit + 2.5 * (step / 1000));
+      if (!this.hintUltShown && this.spirit >= ULTIMATE_REGISTRY[this.selectedUltId].spiritCost) {
+        this.hintUltShown = true;
+        this.spawnComicSfx(640, 145, '咒力已滿・按 [E] 畫五芒星大陣!', '#facc15', 0, 26);
+      }
     }
     const beforeWard = this.ward.energy;
     stepWard(this.ward, this.timeMs, step);
@@ -1229,6 +1275,14 @@ export class GhostBrideScene extends Phaser.Scene {
       const r = lanternRadius(this.orb, this.timeMs);
       fx.lineStyle(3, 0xe0f2fe, 0.9).strokeCircle(this.orb.x, this.orb.y, r * 1.15);
     }
+    if (this.secondOrb) {
+      const r2 = lanternRadius(this.secondOrb, this.timeMs);
+      fx.fillStyle(0xe0f2fe, 0.72).fillCircle(this.secondOrb.x, this.secondOrb.y, r2 * 0.7);
+      fx.lineStyle(2.5, 0xbae6fd, 0.92).strokeCircle(this.secondOrb.x, this.secondOrb.y, r2 * 1.15);
+    }
+    if (this.timeMs < this.windMarkedUntil) {
+      fx.lineStyle(2, 0x34d399, 0.65).strokeEllipse(this.bossSprite.x, this.bossSprite.y - 240, 140, 46);
+    }
     const finished = drawLantern(fx, this.lanternSprite, {
       orb: this.orb, arrival: this.lanternArrival, burst: this.lanternBurst, contact: this.guardContact,
       timeMs: this.timeMs, realMs: this.realMs, width: W, height: H,
@@ -1279,8 +1333,14 @@ export class GhostBrideScene extends Phaser.Scene {
     const cursor = this.sights.clear();
     const { x, y } = this.aim;
     const hit = this.aimHit;
+    const aimTarget = this.classifyAim(x, y);
+    if (aimTarget === 'core' || aimTarget === 'veil') {
+      const lockColor = aimTarget === 'core' ? teal : gold;
+      const lr = 16 + Math.sin(t * 14) * 3;
+      cursor.lineStyle(2, lockColor, 0.88).strokeCircle(x, y, lr);
+    }
     const confirmed = !!hit && hit.until > this.timeMs && Math.hypot(x - hit.x, y - hit.y) < 20;
-    drawCombatSight(cursor, this.throwOrigin(kick), this.aim, this.classifyAim(x, y),
+    drawCombatSight(cursor, this.throwOrigin(kick), this.aim, aimTarget,
       !this.controls.warding && (this.controls.held || this.timeMs < this.aimGuideUntil), confirmed);
   }
 
